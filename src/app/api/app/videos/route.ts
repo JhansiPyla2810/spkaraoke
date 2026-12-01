@@ -25,7 +25,8 @@ export async function GET(request: NextRequest) {
     const accessToken = await getAccessTokenFromRefreshToken();
     const videos = await listVideosWithAccessToken(event.driveFolderId, accessToken);
     return NextResponse.json({ videos });
-  } catch {
+  } catch (e) {
+    console.error("[api/app/videos] Drive list failed:", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "drive_unavailable" }, { status: 502 });
   }
 }

@@ -23,14 +23,15 @@ export default async function AppVideoSection({
   try {
     const accessToken = await getAccessTokenFromRefreshToken();
     videos = await listVideosWithAccessToken(driveFolderId, accessToken);
-  } catch {
+  } catch (e) {
+    console.error("[app-player] video list failed:", e instanceof Error ? e.message : e);
     loadError = true;
   }
 
   if (loadError) {
     return (
       <p style={{ color: "var(--muted)" }}>
-        Couldn&apos;t load the videos right now. Please restart the app, or contact us if this keeps happening.
+        The videos are temporarily unavailable. We&apos;re looking into it — please try again in a little while, or contact us if this keeps happening.
       </p>
     );
   }
