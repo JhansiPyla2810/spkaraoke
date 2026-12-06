@@ -23,6 +23,8 @@ declare global {
       getDownloadStates?: () => Promise<AppDownloadState[]>;
       onDownloadProgress?: (cb: (state: AppDownloadState) => void) => () => void;
       openDownloads?: () => void;
+      // Newer app builds push "your access changed" here; older ones lack it.
+      onAccessChanged?: (cb: () => void) => () => void;
     };
   }
 }
@@ -43,10 +45,14 @@ export default function AppSignInLink({
   fallbackHref,
   fallbackLabel,
   className,
+  accessPausedLabel,
 }: {
   isApp: boolean;
   signedIn: boolean;
   sessionToken?: string;
+  // Set when the person is still signed in but their subscription is paused
+  // or has ended: instead of a misleading "Sign in" button, say where they stand.
+  accessPausedLabel?: string;
   fallbackHref: string;
   fallbackLabel: React.ReactNode;
   className?: string;
@@ -66,6 +72,14 @@ export default function AppSignInLink({
       <a className={className} href={`/app-player?token=${encodeURIComponent(sessionToken ?? "")}`}>
         Access karaoke videos
       </a>
+    );
+  }
+
+  if (accessPausedLabel) {
+    return (
+      <span className={className} style={{ opacity: 0.85, cursor: "default" }}>
+        {accessPausedLabel}
+      </span>
     );
   }
 

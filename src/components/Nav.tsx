@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useLang } from "@/lib/LangProvider";
 import AppSignInLink from "./AppSignInLink";
+import type { EndedCode } from "@/lib/accessEnded";
 import AppSignOutButton from "./AppSignOutButton";
 import AppDownloadsLink from "./AppDownloadsLink";
 
@@ -12,10 +13,13 @@ export default function Nav({
   isApp = false,
   signedIn = false,
   sessionToken,
+  accessPausedCode,
 }: {
   isApp?: boolean;
   signedIn?: boolean;
   sessionToken?: string;
+  // Still signed in, but the subscription is paused/ended (see HomeClient).
+  accessPausedCode?: EndedCode;
 }) {
   const { lang, setLang, t } = useLang();
   const [active, setActive] = useState<string>("home");
@@ -93,12 +97,21 @@ export default function Nav({
               fallbackHref="#contact"
               fallbackLabel={t.navGetAccess}
               className="navcta"
+              accessPausedLabel={
+                accessPausedCode === "expired"
+                  ? "Subscription ended"
+                  : accessPausedCode === "suspended"
+                    ? "Subscription paused"
+                    : accessPausedCode
+                      ? "Subscription inactive"
+                      : undefined
+              }
             />
           ) : (
             <a className="navcta" href="#contact">{t.navGetAccess}</a>
           )}
-          {isApp && signedIn && <AppDownloadsLink className="navcta" />}
-          {isApp && signedIn && <AppSignOutButton className="navcta" />}
+          {isApp && (signedIn || !!accessPausedCode) && <AppDownloadsLink className="navcta" />}
+          {isApp && (signedIn || !!accessPausedCode) && <AppSignOutButton className="navcta" />}
         </div>
       </div>
     </nav>

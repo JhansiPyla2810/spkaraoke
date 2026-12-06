@@ -12,7 +12,10 @@ export async function GET(request: NextRequest) {
 
   const result = await checkAppSession(token);
   if (!result.ok) {
-    return NextResponse.json({ ok: false, error: result.reason }, { status: 401 });
+    return NextResponse.json(
+      { ok: false, error: result.reason, detail: result.reason === "not_subscribed" ? result.detail : undefined },
+      { status: 401 }
+    );
   }
 
   return NextResponse.json({
