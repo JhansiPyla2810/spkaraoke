@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { offlineDownloads } from "@/lib/schema";
 import { requireAppDevice } from "@/lib/appDevice";
@@ -10,6 +10,21 @@ import { encryptContentKeyAtRest } from "@/lib/offlineKeys";
 import { issueLicenseForDownload } from "@/lib/license";
 
 const CHUNK_SIZE = 8 * 1024 * 1024;
+
+// Every downloaded song is carried (and encrypted) by this server, so
+// downloads are capped per subscriber: DOWNLOAD_LIMIT new downloads (default
+// 100) in any rolling DOWNLOAD_LIMIT_DAYS days (default 30). Streaming isn't
+// limited. Resuming an interrupted download doesn't count, but only while it
+// is recent (RESUME_WINDOW_MS) - otherwise a song downloaded weeks ago (and
+// since deleted from the device) could be fetched again for free, forever.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const RESUME_WINDOW_MS = DAY_MS;
+function positiveInt(value: string | undefined, fallback: number): number {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : fallback;
+}
+const downloadLimit = () => positiveInt(process.env.DOWNLOAD_LIMIT, 100);
+const limitWindowMs = () => positiveInt(process.env.DOWNLOAD_LIMIT_DAYS, 30) * DAY_MS;
 
 // Starts (or resumes) an offline download of one catalog video for this
 // device. Returns a signed license (content key wrapped to this device,
@@ -54,7 +69,29 @@ export async function POST(request: NextRequest) {
     );
 
   let row = existing;
-  if (!row || row.sourceMd5 !== meta.md5 || row.subscriberId !== gate.subscriberId) {
+  // Resuming an interrupted download is free, but only while the download
+  // is recent. Without this, a song downloaded weeks ago (and since deleted
+  // from the device) could be fetched again any number of times for free.
+  const isRecent = !!row && row.createdAt >= Date.now() - RESUME_WINDOW_MS;
+  if (!row || !isRecent || row.sourceMd5 !== meta.md5 || row.subscriberId !== gate.subscriberId) {
+    const limit = downloadLimit();
+    const windowMs = limitWindowMs();
+    const since = Date.now() - windowMs;
+    const [{ used }] = await db
+      .select({ used: sql<number>`count(*)` })
+      .from(offlineDownloads)
+      .where(and(eq(offlineDownloads.subscriberId, gate.subscriberId), gte(offlineDownloads.createdAt, since)));
+    if (Number(used) >= limit) {
+      // The oldest download in the window ages out first and frees a slot.
+      const [oldest] = await db
+        .select({ createdAt: offlineDownloads.createdAt })
+        .from(offlineDownloads)
+        .where(and(eq(offlineDownloads.subscriberId, gate.subscriberId), gte(offlineDownloads.createdAt, since)))
+        .orderBy(asc(offlineDownloads.createdAt))
+        .limit(1);
+      const retryAfterMin = oldest ? Math.max(1, Math.ceil((oldest.createdAt + windowMs - Date.now()) / 60000)) : 60;
+      return NextResponse.json({ ok: false, error: "download_limit", limit, retryAfterMin }, { status: 429 });
+    }
     if (row) {
       await db.update(offlineDownloads).set({ status: "superseded" }).where(eq(offlineDownloads.id, row.id));
     }
