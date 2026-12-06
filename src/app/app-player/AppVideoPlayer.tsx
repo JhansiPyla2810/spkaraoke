@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { VideoSessionEnded } from "@/lib/appVideoSource";
 
 function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return "00:00";
@@ -71,14 +72,20 @@ function iconButtonStyle(size: number): React.CSSProperties {
 // its own file rather than editing the original so the existing event-link
 // flow is never touched by anything this app needs.
 export default function AppVideoPlayer({
-  streamUrl,
+  getStreamUrl,
+  fallbackUrl,
+  infoUrl,
   title,
   subscriberLabel,
   expiresAt,
   onClose,
   onSessionInvalid,
 }: {
-  streamUrl: string;
+  // Resolves the address to play from (a fresh short-lived one each call).
+  getStreamUrl: () => Promise<string>;
+  // This site's own route, used if the primary source keeps failing.
+  fallbackUrl: string;
+  infoUrl: string;
   title: string;
   subscriberLabel: string;
   expiresAt: number;
@@ -98,10 +105,12 @@ export default function AppVideoPlayer({
   const [watermarkInset, setWatermarkInset] = useState({ top: 0, left: 0 });
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
   const [now, setNow] = useState(() => new Date());
-  const [loadProgress, setLoadProgress] = useState(0);
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [src, setSrc] = useState<string | null>(null);
+  const renewals = useRef(0);
+  const resumeAt = useRef<{ time: number; play: boolean } | null>(null);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hasAutoFullscreened = useRef(false);
 
@@ -176,40 +185,81 @@ export default function AppVideoPlayer({
     };
   }, [isFullscreen, duration]);
 
+  // Each (re)load asks for a fresh address. A ticket-based address expires,
+  // so an error mid-song first tries a new one and picks up where it left
+  // off; if that doesn't help it switches to this site's own route.
   useEffect(() => {
-    setLoadProgress(0);
+    let cancelled = false;
     setLoadError(false);
-    setBlobUrl(null);
-
-    const xhr = new XMLHttpRequest();
-    xhr.open("GET", streamUrl);
-    xhr.responseType = "blob";
-    xhr.onprogress = (e) => {
-      if (e.lengthComputable) setLoadProgress(Math.round((e.loaded / e.total) * 100));
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        setBlobUrl(URL.createObjectURL(xhr.response));
-      } else if (xhr.status === 401) {
-        // Subscription session no longer valid (expired/suspended/revoked,
-        // or superseded by a login elsewhere) - close the player and let
-        // the page itself re-check and send the user back to sign-in.
-        onSessionInvalid();
-      } else {
-        setLoadError(true);
-      }
-    };
-    xhr.onerror = () => setLoadError(true);
-    xhr.send();
-
-    return () => xhr.abort();
-  }, [streamUrl, reloadKey, onSessionInvalid]);
-
-  useEffect(() => {
+    setReady(false);
+    setSrc(null);
+    renewals.current = 0;
+    resumeAt.current = null;
+    getStreamUrl()
+      .then((url) => {
+        if (!cancelled) setSrc(url);
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (e instanceof VideoSessionEnded) onSessionInvalid();
+        else setLoadError(true);
+      });
     return () => {
-      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      cancelled = true;
     };
-  }, [blobUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reloadKey]);
+
+  function switchSource(next: string) {
+    const video = videoRef.current;
+    resumeAt.current = { time: video?.currentTime ?? 0, play: !!video && !video.paused };
+    setReady(false);
+    setSrc(next);
+  }
+
+  // The video streams straight from the server in ranges (no whole-file
+  // download into a blob), so nothing but the player's in-memory buffer
+  // holds the picture - no plain copy is left in the app's data folder.
+  // <video> can't tell us *why* a request failed, so we work it out.
+  async function handleVideoError() {
+    if (!src) return;
+    if (src !== fallbackUrl && renewals.current < 1) {
+      renewals.current++;
+      try {
+        const next = await getStreamUrl();
+        if (next !== src) return switchSource(next); // e.g. the ticket had expired
+      } catch (e) {
+        if (e instanceof VideoSessionEnded) return onSessionInvalid();
+      }
+    }
+    if (src !== fallbackUrl) return switchSource(fallbackUrl); // primary source keeps failing
+    // On this site's own route: ask it for one byte - a 401 means the subscription ended.
+    try {
+      const res = await fetch(src, { headers: { Range: "bytes=0-0" }, cache: "no-store" });
+      if (res.status === 401) return onSessionInvalid();
+    } catch {
+      // offline or server unreachable - fall through to the retry screen
+    }
+    setLoadError(true);
+  }
+
+  // Streamed WebM often reports an unknown (Infinity) length; use Drive's.
+  async function handleDuration(video: HTMLVideoElement) {
+    const resume = resumeAt.current;
+    if (resume) {
+      resumeAt.current = null;
+      video.currentTime = resume.time;
+      if (resume.play) video.play().catch(() => {});
+    }
+    if (Number.isFinite(video.duration)) return setDuration(video.duration);
+    try {
+      const res = await fetch(infoUrl, { cache: "no-store" });
+      const { durationMs } = (await res.json()) as { durationMs?: number | null };
+      if (durationMs) setDuration(durationMs / 1000);
+    } catch {
+      // no length available: the time display just stays at 00:00
+    }
+  }
 
   useEffect(() => {
     return () => {
@@ -219,7 +269,7 @@ export default function AppVideoPlayer({
 
   function togglePlay() {
     const video = videoRef.current;
-    if (!video || !blobUrl) return;
+    if (!video || !ready) return;
     if (video.paused) {
       video.play();
       showControls();
@@ -316,8 +366,12 @@ export default function AppVideoPlayer({
         }}
       >
         <video
+          key={reloadKey}
           ref={videoRef}
-          src={blobUrl ?? undefined}
+          src={src ?? undefined}
+          preload="auto"
+          onCanPlay={() => setReady(true)}
+          onError={handleVideoError}
           playsInline
           style={{
             display: "block",
@@ -329,7 +383,8 @@ export default function AppVideoPlayer({
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
           onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
+          onLoadedMetadata={(e) => handleDuration(e.currentTarget)}
+          onDurationChange={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
         />
 
         <div
@@ -411,7 +466,7 @@ export default function AppVideoPlayer({
           </div>
         )}
 
-        {!loadError && !blobUrl && (
+        {!loadError && !ready && (
           <div
             style={{
               position: "absolute",
@@ -424,40 +479,23 @@ export default function AppVideoPlayer({
               zIndex: 2,
             }}
           >
+            <style>{`@keyframes spk-spin { to { transform: rotate(360deg); } }`}</style>
             <div
               style={{
-                position: "relative",
-                width: 72,
-                height: 72,
+                width: 56,
+                height: 56,
                 margin: "0 auto 12px",
                 borderRadius: "50%",
-                background: `conic-gradient(#fff ${loadProgress * 3.6}deg, rgba(255,255,255,.2) 0deg)`,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
+                border: "4px solid rgba(255,255,255,.2)",
+                borderTopColor: "#fff",
+                animation: "spk-spin .9s linear infinite",
               }}
-            >
-              <div
-                style={{
-                  width: 58,
-                  height: 58,
-                  borderRadius: "50%",
-                  background: "rgba(10,13,18,.9)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: ".85rem",
-                  fontWeight: 700,
-                }}
-              >
-                {loadProgress}%
-              </div>
-            </div>
+            />
             <p style={{ fontSize: ".8rem", color: "rgba(255,255,255,.8)" }}>Loading...</p>
           </div>
         )}
 
-        {!loadError && blobUrl && !playing && (
+        {!loadError && ready && !playing && (
           <button
             onClick={togglePlay}
             aria-label="Play"
@@ -502,9 +540,9 @@ export default function AppVideoPlayer({
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <button
               onClick={togglePlay}
-              disabled={!blobUrl}
+              disabled={!ready}
               aria-label={playing ? "Pause" : "Play"}
-              style={{ ...iconButtonStyle(34), opacity: blobUrl ? 1 : .4, cursor: blobUrl ? "pointer" : "default" }}
+              style={{ ...iconButtonStyle(34), opacity: ready ? 1 : .4, cursor: ready ? "pointer" : "default" }}
             >
               {playing ? <IconPause /> : <IconPlay size={18} />}
             </button>

@@ -1,7 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { appVideoUrl, appVideoInfoUrl, resolveAppVideoUrl } from "@/lib/appVideoSource";
+import { useEffect, useMemo, useRef, useState } from "react";
 import AppVideoPlayer from "./AppVideoPlayer";
+import AccessEndedNotice from "@/components/AccessEndedNotice";
+import { parseEnded, type EndedCode } from "@/lib/accessEnded";
 import type { AppDownloadState } from "@/components/AppSignInLink";
 
 type Video = { id: string; name: string };
@@ -11,6 +14,8 @@ type Video = { id: string; name: string };
 // the user navigates away from this page.
 function DownloadButton({ video, state }: { video: Video; state?: AppDownloadState }) {
   const status = state?.status;
+  // The server caps how many new downloads one subscriber can start per month.
+  const limitReached = status === "error" && state?.error === "download_limit";
   const pct = state?.total ? Math.floor(((state.done ?? 0) / state.total) * 100) : 0;
   const label =
     status === "complete"
@@ -20,18 +25,26 @@ function DownloadButton({ video, state }: { video: Video; state?: AppDownloadSta
         : status === "queued"
           ? "Queued…"
           : status === "error"
-            ? "Retry download"
+            ? limitReached
+              ? "Download limit reached"
+              : "Retry download"
             : status === "blocked"
               ? "Needs reconnect"
               : "Download";
-  const disabled = status === "complete" || status === "downloading" || status === "queued";
+  const disabled = status === "complete" || status === "downloading" || status === "queued" || limitReached;
   return (
     <button
       type="button"
       className="btn btn-ghost"
       disabled={disabled}
       onClick={() => window.spkApp?.download?.(video.id)}
-      title={status === "error" ? state?.error : undefined}
+      title={
+        limitReached
+          ? "You've reached your download limit for now. You can still watch any song online, and downloads free up again as older ones age out."
+          : status === "error"
+            ? state?.error
+            : undefined
+      }
       style={{ fontSize: ".78rem", padding: "6px 10px", marginTop: 8, width: "100%", opacity: disabled ? 0.75 : 1 }}
     >
       {label}
@@ -129,7 +142,8 @@ function VideoCard({
 }
 
 const PAGE_SIZE = 32;
-const SESSION_CHECK_INTERVAL_MS = 30000;
+// Only used by older app builds that can't receive pushed access changes.
+const FALLBACK_SESSION_CHECK_INTERVAL_MS = 30000;
 
 // Independent copy of the website's /watch gallery, adapted for the
 // subscriber app: builds stream URLs against /api/app/stream instead of
@@ -153,6 +167,8 @@ export default function AppVideoGallery({
   const [activeVideo, setActiveVideo] = useState<Video | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [sessionEnded, setSessionEnded] = useState(false);
+  // Why access ended, once the server has told us (decides the message shown).
+  const [endedCode, setEndedCode] = useState<EndedCode>("invalid_session");
   const [canDownload, setCanDownload] = useState(false);
   const [downloads, setDownloads] = useState<Record<string, AppDownloadState>>({});
 
@@ -182,30 +198,49 @@ export default function AppVideoGallery({
 
   const visible = filtered.slice(0, visibleCount);
 
+  // Newer app builds tell us the moment access changes (suspend/revoke/
+  // resume/renew/sign-in elsewhere), so there is NO polling: we do a single
+  // check per signal. Older builds without that signal keep a slow poll.
+  const checkRef = useRef<() => Promise<void>>(async () => {});
   useEffect(() => {
-    const interval = setInterval(async () => {
+    const check = async () => {
       try {
         const res = await fetch(`${backendUrl}/api/app/session`, {
           headers: { Authorization: `Bearer ${sessionToken}` },
+          cache: "no-store",
         });
-        if (!res.ok) {
+        // Only a real "not valid" answer ends the session - a server hiccup
+        // (5xx) or network blip must never sign someone out.
+        // Access came back (e.g. a paused subscription was resumed): carry on.
+        if (res.ok) setSessionEnded(false);
+        if (res.status === 401) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string; detail?: string };
+          setEndedCode(parseEnded(body.detail) ?? parseEnded(body.error) ?? "invalid_session");
           setSessionEnded(true);
           setActiveVideo(null);
         }
       } catch {
         // offline/network hiccup - don't log out just for a failed check
       }
-    }, SESSION_CHECK_INTERVAL_MS);
+    };
+    checkRef.current = check;
+    const onAccessChanged = window.spkApp?.onAccessChanged;
+    if (onAccessChanged) return onAccessChanged(check);
+    const interval = setInterval(check, FALLBACK_SESSION_CHECK_INTERVAL_MS);
     return () => clearInterval(interval);
   }, [backendUrl, sessionToken]);
 
   if (sessionEnded) {
     return (
-      <div style={{ textAlign: "center", padding: "80px 20px" }}>
-        <h2 style={{ marginBottom: 12 }}>Your session has ended.</h2>
-        <p style={{ color: "var(--muted)" }}>
-          Your subscription may have expired or changed. Please restart the app to sign in again.
-        </p>
+      <div style={{ padding: "60px 16px" }}>
+        <AccessEndedNotice
+          code={endedCode}
+          action={
+            <button type="button" className="btn btn-primary" onClick={() => (window.location.href = `/?ended=${endedCode}`)}>
+              Back to start
+            </button>
+          }
+        />
       </div>
     );
   }
@@ -273,14 +308,17 @@ export default function AppVideoGallery({
 
       {activeVideo && (
         <AppVideoPlayer
-          streamUrl={`${backendUrl}/api/app/stream/${activeVideo.id}?token=${encodeURIComponent(sessionToken)}`}
+          getStreamUrl={() => resolveAppVideoUrl(backendUrl, activeVideo.id, sessionToken)}
+          fallbackUrl={appVideoUrl(backendUrl, activeVideo.id, sessionToken)}
+          infoUrl={appVideoInfoUrl(backendUrl, activeVideo.id, sessionToken)}
           title={activeVideo.name}
           subscriberLabel={subscriberLabel}
           expiresAt={expiresAt}
           onClose={() => setActiveVideo(null)}
           onSessionInvalid={() => {
             setActiveVideo(null);
-            setSessionEnded(true);
+            // Ask the server why, so the right message shows.
+            checkRef.current().then(() => setSessionEnded(true));
           }}
         />
       )}
