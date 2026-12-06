@@ -37,7 +37,9 @@ export async function requireAppDevice(request: NextRequest): Promise<AppDeviceC
   if (!device || device.subscriberId !== session.subscriberId) return deny("device_not_registered", 403);
   if (device.status !== "active") return deny("device_deactivated", 403);
 
-  await db.update(devices).set({ lastSeenAt: Date.now() }).where(eq(devices.id, device.id));
+  if (Date.now() - (device.lastSeenAt ?? 0) > 60_000) {
+    await db.update(devices).set({ lastSeenAt: Date.now() }).where(eq(devices.id, device.id));
+  }
   const [subscriber] = await db.select().from(subscribers).where(eq(subscribers.id, session.subscriberId));
 
   return {

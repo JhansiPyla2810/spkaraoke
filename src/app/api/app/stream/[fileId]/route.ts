@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
-import { getAccessTokenFromRefreshToken } from "@/lib/googleAuth";
+import { getAppDriveToken } from "@/lib/appDriveToken";
 import { checkAppSession } from "@/lib/appAuth";
+import { fileInCatalog } from "@/lib/appCatalogCheck";
 
 export const maxDuration = 60;
 
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   let accessToken: string;
   try {
-    accessToken = await getAccessTokenFromRefreshToken();
+    accessToken = await getAppDriveToken();
   } catch {
     return NextResponse.json({ error: "Drive isn't connected" }, { status: 502 });
   }
@@ -34,13 +35,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   // Confirm this file actually belongs to the All Songs folder - without
   // this, a valid session could stream any file ID by guessing/observing
   // IDs from elsewhere.
-  const metaRes = await fetch(
-    `https://www.googleapis.com/drive/v3/files/${fileId}?fields=parents&supportsAllDrives=true`,
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
-  if (!metaRes.ok) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const meta = (await metaRes.json()) as { parents?: string[] };
-  if (!meta.parents?.includes(event.driveFolderId)) {
+  if (!(await fileInCatalog(fileId, event.driveFolderId, accessToken))) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

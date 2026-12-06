@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
-import { getAccessTokenFromRefreshToken } from "@/lib/googleAuth";
+import { getAppDriveToken } from "@/lib/appDriveToken";
 
 // Offline downloads read the catalog live from Drive - no separate prepared
 // copy - so a newly uploaded video is downloadable immediately and a
@@ -21,7 +21,7 @@ async function allSongsFolderId(): Promise<string | null> {
 export async function getCatalogVideoMeta(fileId: string): Promise<VideoMeta | null> {
   const folderId = await allSongsFolderId();
   if (!folderId) return null;
-  const accessToken = await getAccessTokenFromRefreshToken();
+  const accessToken = await getAppDriveToken();
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=name,size,md5Checksum,mimeType,parents,trashed&supportsAllDrives=true`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
@@ -42,7 +42,7 @@ export async function getCatalogVideoMeta(fileId: string): Promise<VideoMeta | n
 }
 
 export async function fetchVideoRange(fileId: string, start: number, endInclusive: number): Promise<Buffer> {
-  const accessToken = await getAccessTokenFromRefreshToken();
+  const accessToken = await getAppDriveToken();
   const res = await fetch(
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`,
     { headers: { Authorization: `Bearer ${accessToken}`, Range: `bytes=${start}-${endInclusive}` } }

@@ -1,5 +1,4 @@
-import { listVideosWithAccessToken } from "@/lib/drive";
-import { getAccessTokenFromRefreshToken } from "@/lib/googleAuth";
+import { listAppCatalog } from "@/lib/appCatalog";
 import AppVideoGallery from "./AppVideoGallery";
 
 // Same reasoning as the website's VideoSection: listing a large folder can
@@ -21,8 +20,7 @@ export default async function AppVideoSection({
   let videos: { id: string; name: string }[] = [];
   let loadError = false;
   try {
-    const accessToken = await getAccessTokenFromRefreshToken();
-    videos = await listVideosWithAccessToken(driveFolderId, accessToken);
+    videos = await listAppCatalog(driveFolderId);
   } catch (e) {
     console.error("[app-player] video list failed:", e instanceof Error ? e.message : e);
     loadError = true;
