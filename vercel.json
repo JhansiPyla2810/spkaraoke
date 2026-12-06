@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/cleanup-expired-grants",
       "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/cron/drive-health",
+      "schedule": "0 4 * * *"
     }
   ]
 }
