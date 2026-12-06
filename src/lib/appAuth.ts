@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appSessions } from "@/lib/schema";
 import { getSubscriptionStatus, type SubscriptionStatus } from "@/lib/subscriptions";
+import { notifyAccessChanged } from "@/lib/realtime";
 
 export function generateSessionToken(): string {
   return crypto.randomBytes(32).toString("base64url");
@@ -10,7 +11,8 @@ export function generateSessionToken(): string {
 
 export type AppSessionCheck =
   | { ok: true; subscriberId: number; status: SubscriptionStatus & { active: true } }
-  | { ok: false; reason: "invalid_session" | "not_subscribed" };
+  | { ok: false; reason: "invalid_session" }
+  | { ok: false; reason: "not_subscribed"; detail: "none" | "expired" | "suspended" | "revoked" };
 
 // Validates a bearer token from the Electron app against the single active
 // session row for its subscriber (logging in elsewhere deletes this row -
@@ -21,12 +23,16 @@ export async function checkAppSession(sessionToken: string): Promise<AppSessionC
   if (!session) return { ok: false, reason: "invalid_session" };
 
   const status = await getSubscriptionStatus(session.subscriberId);
-  if (!status.active) return { ok: false, reason: "not_subscribed" };
+  if (!status.active) return { ok: false, reason: "not_subscribed", detail: status.reason };
 
-  await db
-    .update(appSessions)
-    .set({ lastSeenAt: Date.now() })
-    .where(eq(appSessions.id, session.id));
+  // "Last seen" is informational: write it at most once a minute, not on
+  // every check.
+  if (Date.now() - session.lastSeenAt > 60_000) {
+    await db
+      .update(appSessions)
+      .set({ lastSeenAt: Date.now() })
+      .where(eq(appSessions.id, session.id));
+  }
 
   return { ok: true, subscriberId: session.subscriberId, status };
 }
@@ -34,7 +40,14 @@ export async function checkAppSession(sessionToken: string): Promise<AppSessionC
 // Single-session-per-subscriber, same idea as the website's device lock:
 // a fresh login replaces (not adds to) any existing session, so a
 // subscription can't be used on two machines/app-installs at once.
+// Just "which subscriber owns this session token" - no subscription check.
+export async function getSessionSubscriberId(sessionToken: string): Promise<number | null> {
+  const [session] = await db.select().from(appSessions).where(eq(appSessions.sessionToken, sessionToken));
+  return session ? session.subscriberId : null;
+}
+
 export async function startAppSession(subscriberId: number, deviceId: string): Promise<string> {
+  const [previous] = await db.select().from(appSessions).where(eq(appSessions.subscriberId, subscriberId));
   await db.delete(appSessions).where(eq(appSessions.subscriberId, subscriberId));
 
   const sessionToken = generateSessionToken();
@@ -45,5 +58,7 @@ export async function startAppSession(subscriberId: number, deviceId: string): P
     lastSeenAt: Date.now(),
     createdAt: Date.now(),
   });
+  // Tell the previously signed-in app (if any) it has been replaced.
+  if (previous) await notifyAccessChanged(subscriberId, "signed_in_elsewhere");
   return sessionToken;
 }
