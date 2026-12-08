@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { cleanTitle } from "@/components/LibraryBrowser";
+import { PLAYER_CSS } from "@/components/playerCss";
 import { SESSION_LOCKED_EVENT } from "./SessionGate";
 
 function formatTime(seconds: number): string {
@@ -51,22 +53,6 @@ function IconClose({ size = 18 }: { size?: number }) {
   );
 }
 
-function iconButtonStyle(size: number): React.CSSProperties {
-  return {
-    width: size,
-    height: size,
-    flexShrink: 0,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    background: "none",
-    border: "none",
-    borderRadius: 6,
-    color: "#fff",
-    cursor: "pointer",
-  };
-}
-
 export default function VideoPlayer({
   streamUrl,
   title,
@@ -86,7 +72,8 @@ export default function VideoPlayer({
   const [muted, setMuted] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  // The player always fills the screen (no card step).
+  const [isFullscreen] = useState(true);
   const [volume, setVolume] = useState(1);
   const [playbackRate, setPlaybackRate] = useState(1);
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -126,9 +113,8 @@ export default function VideoPlayer({
   }, [onClose]);
 
   useEffect(() => {
-    const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
-    document.addEventListener("fullscreenchange", onFsChange);
-    return () => document.removeEventListener("fullscreenchange", onFsChange);
+    // Best effort: go to real fullscreen straight away (opened by a click).
+    containerRef.current?.requestFullscreen?.().catch(() => {});
   }, []);
 
   // Watermark alignment: in the normal (cover) mode the video always fills
@@ -293,46 +279,23 @@ export default function VideoPlayer({
   const progressPct = duration ? (currentTime / duration) * 100 : 0;
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(10,13,18,.82)",
-        zIndex: 1000,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: "clamp(8px, 3vw, 24px)",
-      }}
-    >
+    <div className="pl-backdrop" onClick={onClose}>
+      <style>{PLAYER_CSS}</style>
       <div
         ref={containerRef}
+        className={`pl-frame${isFullscreen ? " pl-full" : ""}${controlsVisible ? "" : " pl-idle"}`}
         onClick={(e) => e.stopPropagation()}
         onMouseMove={showControls}
         onMouseLeave={() => {
           if (videoRef.current && !videoRef.current.paused) setControlsVisible(false);
-        }}
-        style={{
-          position: "relative",
-          width: "100%",
-          maxWidth: 1080,
-          aspectRatio: "16/9",
-          borderRadius: isFullscreen ? 0 : 14,
-          overflow: "hidden",
-          background: "#000",
         }}
       >
         <video
           ref={videoRef}
           src={blobUrl ?? undefined}
           playsInline
-          style={{
-            display: "block",
-            width: "100%",
-            height: "100%",
-            objectFit: isFullscreen ? "contain" : "cover",
-          }}
+          className="pl-video"
+          style={{ objectFit: isFullscreen ? "contain" : "cover" }}
           onClick={togglePlay}
           onPlay={() => setPlaying(true)}
           onPause={() => setPlaying(false)}
@@ -340,184 +303,81 @@ export default function VideoPlayer({
           onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         />
 
-        <div
-          style={{
-            position: "absolute",
-            top: watermarkInset.top + 10,
-            left: watermarkInset.left + 10,
-            textAlign: "left",
-            color: "rgba(255,255,255,.95)",
-            background: "rgba(0,0,0,.5)",
-            padding: "clamp(13px, 2.2vh, 18px) clamp(18px, 3vw, 24px)",
-            borderRadius: 8,
-            pointerEvents: "none",
-            zIndex: 2,
-            lineHeight: 1.5,
-            maxWidth: "80%",
-          }}
-        >
-          <div style={{ fontSize: "clamp(1.3rem, 3.4vh, 1.7rem)", fontWeight: 700 }}>
-            Temporary access for {clientName}
-          </div>
-          <div style={{ fontSize: "clamp(1.3rem, 3.4vh, 1.7rem)", fontWeight: 700 }}>
-            expires {new Date(expiresAt).toLocaleString()}
-          </div>
-          <div style={{ fontSize: "clamp(1.05rem, 2.5vh, 1.3rem)", color: "rgba(255,255,255,.85)" }}>
-            &copy; {now.getFullYear()} Satya Pyla Karaoke
-          </div>
-          <div style={{ fontSize: "clamp(.95rem, 2.1vh, 1.15rem)", color: "rgba(255,255,255,.65)" }}>
-            {now.toLocaleString()}
-          </div>
+        <div className="pl-wm" style={{ top: watermarkInset.top + 10, left: watermarkInset.left + 10 }}>
+          <div className="l1">Temporary access for {clientName}</div>
+          <div className="l1">expires {new Date(expiresAt).toLocaleString()}</div>
+          <div className="l3">&copy; {now.getFullYear()} Satya Pyla Karaoke</div>
+          <div className="l4">{now.toLocaleString()}</div>
         </div>
 
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          style={{
-            position: "absolute",
-            top: 10,
-            right: 10,
-            zIndex: 3,
-            background: "rgba(0,0,0,.4)",
-            width: 36,
-            height: 36,
-            borderRadius: "50%",
-            border: "none",
-            color: "#fff",
-            cursor: "pointer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            opacity: controlsVisible ? 1 : 0,
-            pointerEvents: controlsVisible ? "auto" : "none",
-            transition: "opacity .2s ease",
-          }}
-        >
+        <button className="pl-close" onClick={onClose} aria-label="Close">
           <IconClose />
         </button>
 
         {loadError && (
-          <div
-            style={{
-              position: "absolute",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-              textAlign: "center",
-              color: "#fff",
-              zIndex: 2,
-            }}
-          >
-            <p style={{ marginBottom: 12, fontSize: ".9rem" }}>Couldn&apos;t load this video.</p>
-            <button
-              onClick={() => setReloadKey((k) => k + 1)}
-              className="btn btn-primary"
-              style={{ fontSize: ".85rem" }}
-            >
+          <div className="pl-center pl-card">
+            <p>Couldn&apos;t load this video.</p>
+            <button className="pl-retry" onClick={() => setReloadKey((k) => k + 1)}>
               Try again
             </button>
           </div>
         )}
 
         {!loadError && !blobUrl && (
-          <div
-            style={{
-              position: "absolute",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-              width: 120,
-              textAlign: "center",
-              color: "#fff",
-              zIndex: 2,
-            }}
-          >
+          <div className="pl-center">
             <div
-              style={{
-                position: "relative",
-                width: 72,
-                height: 72,
-                margin: "0 auto 12px",
-                borderRadius: "50%",
-                background: `conic-gradient(#fff ${loadProgress * 3.6}deg, rgba(255,255,255,.2) 0deg)`,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-              }}
+              className="pl-ring"
+              style={{ background: `conic-gradient(var(--accent-warm,#DDB062) ${loadProgress * 3.6}deg, rgba(255,255,255,.15) 0deg)` }}
             >
-              <div
-                style={{
-                  width: 58,
-                  height: 58,
-                  borderRadius: "50%",
-                  background: "rgba(10,13,18,.9)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: ".85rem",
-                  fontWeight: 700,
-                }}
-              >
-                {loadProgress}%
-              </div>
+              <span>{loadProgress}%</span>
             </div>
-            <p style={{ fontSize: ".8rem", color: "rgba(255,255,255,.8)" }}>Loading for offline playback...</p>
+            <p>Loading for offline playback…</p>
           </div>
         )}
 
         {!loadError && blobUrl && !playing && (
-          <button
-            onClick={togglePlay}
-            aria-label="Play"
-            style={{
-              position: "absolute",
-              top: "50%",
-              left: "50%",
-              transform: "translate(-50%, -50%)",
-              width: 72,
-              height: 72,
-              borderRadius: "50%",
-              border: "none",
-              background: "rgba(10,13,18,.45)",
-              color: "#fff",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              zIndex: 2,
-            }}
-          >
-            <IconPlay size={30} />
+          <button className="pl-bigplay" onClick={togglePlay} aria-label="Play">
+            <IconPlay size={34} />
           </button>
         )}
 
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: "linear-gradient(to top, rgba(0,0,0,.55), transparent)",
-            padding: "28px 10px 10px",
-            display: "flex",
-            flexDirection: "column",
-            gap: 6,
-            opacity: controlsVisible ? 1 : 0,
-            pointerEvents: controlsVisible ? "auto" : "none",
-            transition: "opacity .2s ease",
-          }}
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <button
-              onClick={togglePlay}
-              disabled={!blobUrl}
-              aria-label={playing ? "Pause" : "Play"}
-              style={{ ...iconButtonStyle(34), opacity: blobUrl ? 1 : .4, cursor: blobUrl ? "pointer" : "default" }}
-            >
-              {playing ? <IconPause /> : <IconPlay size={18} />}
+        <div className="pl-bar">
+          <div className="pl-title" title={title}>
+            {cleanTitle(title)}
+          </div>
+          <div
+            className="pl-seek"
+            onClick={seek}
+            onMouseMove={handleSeekHover}
+            onMouseLeave={() => setHoverRatio(null)}
+            onTouchMove={(e) => {
+              const rect = e.currentTarget.getBoundingClientRect();
+              setHoverRatio(ratioFromPointer(e.touches[0], rect));
+            }}
+            onTouchEnd={(e) => {
+              const video = videoRef.current;
+              const rect = e.currentTarget.getBoundingClientRect();
+              if (video && duration && e.changedTouches[0]) {
+                video.currentTime = ratioFromPointer(e.changedTouches[0], rect) * duration;
+              }
+              setHoverRatio(null);
+            }}
+          >
+            <div className="pl-track">
+              <div className="pl-fill" style={{ width: `${progressPct}%` }} />
+              <div className="pl-thumb" style={{ left: `${progressPct}%` }} />
+              {hoverRatio !== null && (
+                <div className="pl-hover" style={{ left: `${hoverRatio * 100}%` }}>
+                  {formatTime(hoverRatio * duration)}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="pl-row">
+            <button className="pl-btn" onClick={togglePlay} disabled={!blobUrl} aria-label={playing ? "Pause" : "Play"}>
+              {playing ? <IconPause /> : <IconPlay size={20} />}
             </button>
-
-            <button onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"} style={iconButtonStyle(34)}>
+            <button className="pl-btn" onClick={toggleMute} aria-label={muted ? "Unmute" : "Mute"}>
               <IconVolume muted={muted} />
             </button>
             <input
@@ -528,110 +388,21 @@ export default function VideoPlayer({
               value={muted ? 0 : volume}
               onChange={handleVolumeChange}
               aria-label="Volume"
-              className="player-volume"
-              style={{ width: 60, accentColor: "#fff", flexShrink: 0 }}
+              className="pl-vol player-volume"
             />
-
-            <div style={{ display: "flex", alignItems: "center", gap: 8, flex: 1, minWidth: 0, padding: "0 6px" }}>
-              <span style={{ fontSize: ".72rem", fontWeight: 700, color: "#fff", flexShrink: 0, width: 38 }}>
-                {formatTime(currentTime)}
-              </span>
-              <div
-                onClick={seek}
-                onMouseMove={handleSeekHover}
-                onMouseLeave={() => setHoverRatio(null)}
-                onTouchMove={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setHoverRatio(ratioFromPointer(e.touches[0], rect));
-                }}
-                onTouchEnd={(e) => {
-                  const video = videoRef.current;
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  if (video && duration && e.changedTouches[0]) {
-                    video.currentTime = ratioFromPointer(e.changedTouches[0], rect) * duration;
-                  }
-                  setHoverRatio(null);
-                }}
-                style={{
-                  position: "relative",
-                  flex: 1,
-                  height: 6,
-                  borderRadius: 999,
-                  background: "rgba(255,255,255,.25)",
-                  cursor: "pointer",
-                }}
-              >
-                <div
-                  style={{
-                    width: `${progressPct}%`,
-                    height: "100%",
-                    borderRadius: 999,
-                    background: "#fff",
-                  }}
-                />
-                {hoverRatio !== null && (
-                  <>
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: "50%",
-                        left: `${hoverRatio * 100}%`,
-                        transform: "translate(-50%, -50%)",
-                        width: 12,
-                        height: 12,
-                        borderRadius: "50%",
-                        background: "#fff",
-                        boxShadow: "0 0 0 3px rgba(255,255,255,.3)",
-                        pointerEvents: "none",
-                      }}
-                    />
-                    <div
-                      style={{
-                        position: "absolute",
-                        bottom: "calc(100% + 8px)",
-                        left: `${hoverRatio * 100}%`,
-                        transform: "translateX(-50%)",
-                        background: "rgba(0,0,0,.85)",
-                        color: "#fff",
-                        fontSize: ".72rem",
-                        fontWeight: 700,
-                        padding: "3px 7px",
-                        borderRadius: 5,
-                        pointerEvents: "none",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      {formatTime(hoverRatio * duration)}
-                    </div>
-                  </>
-                )}
-              </div>
-              <span
-                style={{
-                  fontSize: ".72rem",
-                  fontWeight: 700,
-                  color: "#fff",
-                  flexShrink: 0,
-                  width: 44,
-                  textAlign: "right",
-                }}
-              >
-                -{formatTime(duration - currentTime)}
-              </span>
-            </div>
-
-            <button
-              onClick={cyclePlaybackRate}
-              aria-label="Playback speed"
-              style={{ ...iconButtonStyle(34), fontSize: ".72rem", fontWeight: 700 }}
-            >
+            <span className="pl-time">
+              {formatTime(currentTime)}
+              <i>/</i>
+              {formatTime(duration)}
+            </span>
+            <span className="pl-spacer" />
+            <button className="pl-speed" onClick={cyclePlaybackRate} aria-label="Playback speed">
               {playbackRate}x
             </button>
-            <button onClick={toggleFullscreen} aria-label="Fullscreen" style={iconButtonStyle(34)}>
+            <button className="pl-btn" onClick={toggleFullscreen} aria-label="Fullscreen">
               <IconMaximize />
             </button>
           </div>
-          <div style={{ fontSize: ".78rem", color: "rgba(255,255,255,.75)", fontWeight: 600 }}>{title}</div>
         </div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import VideoSection from "./VideoSection";
 import AutoExpireWatcher from "./AutoExpireWatcher";
 import SessionGate from "./SessionGate";
 import LocalTime from "@/app/components/LocalTime";
+import LibraryShell, { NavIcons } from "@/components/LibraryShell";
 
 export const dynamic = "force-dynamic";
 
@@ -46,49 +47,52 @@ export default async function WatchPage({
 
   return (
     <SessionGate token={token}>
-    <div style={{ maxWidth: 1400, margin: "0 auto", padding: "48px 20px 80px" }}>
-      <AutoExpireWatcher expiresAt={grant.expiresAt} />
-
-      <div
-        style={{
-          borderRadius: 16,
-          padding: "clamp(18px, 4vw, 28px)",
-          marginBottom: 32,
-          position: "relative",
-          overflow: "hidden",
-          background: "var(--surface)",
-          border: "1px solid var(--line)",
-          boxShadow: "0 24px 48px -32px rgba(0,0,0,.28)",
-        }}
+      <LibraryShell
+        nav={
+          <>
+            <span className="spk-navitem on" title="Songs">
+              {NavIcons.library}
+              <span className="spk-lbl">Songs</span>
+            </span>
+          </>
+        }
+        card={
+          <div className="spk-acct">
+            <p className="spk-acct-hi">Guest access</p>
+            <p className="spk-acct-name" title={grant.clientName}>
+              {grant.clientName}
+            </p>
+            <p className="spk-acct-left" style={{ marginTop: 10 }}>
+              Expires{" "}
+              <b>
+                <LocalTime ms={grant.expiresAt} />
+              </b>
+            </p>
+          </div>
+        }
       >
-        <div
-          style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 4,
-            background: "var(--brand-gradient)",
-          }}
-        />
-        <p className="eyebrow" style={{ marginBottom: 6 }}>
-          Hi {grant.clientName}, welcome to
-        </p>
-        <h1 style={{ fontSize: "clamp(1.4rem, 3vw, 2rem)", marginBottom: 10 }}>{event.name}</h1>
-        <p style={{ color: "var(--muted)", fontSize: ".9rem", margin: 0 }}>
-          Access expires <b style={{ color: "var(--ink)" }}><LocalTime ms={grant.expiresAt} /></b>
-        </p>
-      </div>
-
-      <Suspense fallback={<p style={{ color: "var(--muted)" }}>Loading videos...</p>}>
-        <VideoSection
-          driveFolderId={event.driveFolderId}
-          clientName={grant.clientName}
-          expiresAt={grant.expiresAt}
-          grantToken={grant.token}
-        />
-      </Suspense>
-    </div>
+        <AutoExpireWatcher expiresAt={grant.expiresAt} />
+        <Suspense
+          fallback={
+            <div className="spk-loading" aria-busy>
+              <div className="sk" style={{ width: 160, height: 14 }} />
+              <div className="sk" style={{ width: "60%", height: 44, marginTop: 14 }} />
+              <div className="sk" style={{ width: "100%", height: 58, marginTop: 28, borderRadius: 20 }} />
+              {Array.from({ length: 8 }).map((_, i) => (
+                <div key={i} className="sk" style={{ width: `${70 - (i % 3) * 12}%`, height: 20, marginTop: 22 }} />
+              ))}
+            </div>
+          }
+        >
+          <VideoSection
+            driveFolderId={event.driveFolderId}
+            clientName={grant.clientName}
+            expiresAt={grant.expiresAt}
+            grantToken={grant.token}
+            eventName={event.name}
+          />
+        </Suspense>
+      </LibraryShell>
     </SessionGate>
   );
 }

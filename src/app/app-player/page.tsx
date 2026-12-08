@@ -5,8 +5,11 @@ import { events, subscribers } from "@/lib/schema";
 import { checkAppSession } from "@/lib/appAuth";
 import AppVideoSection from "./AppVideoSection";
 import AppDownloadsLink from "@/components/AppDownloadsLink";
+import LibraryShell, { NavIcons } from "@/components/LibraryShell";
 
 const ALL_SONGS_EVENT_NAME = "All Songs";
+
+const daysUntil = (ms: number) => Math.max(0, Math.ceil((ms - Date.now()) / 86400000));
 
 function Message({ text }: { text: string }) {
   return (
@@ -47,47 +50,64 @@ export default async function AppPlayerPage({
   const [event] = await db.select().from(events).where(eq(events.name, ALL_SONGS_EVENT_NAME));
   if (!event) return <Message text="The video catalog isn't set up yet." />;
 
-  return (
-    <div style={{ maxWidth: 1400, margin: "0 auto", padding: "48px 20px 80px" }}>
-      <div
-        style={{
-          borderRadius: 16,
-          padding: "clamp(18px, 4vw, 28px)",
-          marginBottom: 32,
-          background: "var(--surface)",
-          border: "1px solid var(--line)",
-          boxShadow: "0 24px 48px -32px rgba(0,0,0,.28)",
-        }}
-      >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, flexWrap: "wrap" }}>
-          <div>
-            <p className="eyebrow" style={{ marginBottom: 6 }}>
-              Welcome back, {subscriber?.name || subscriber?.email}
-            </p>
-            <h1 style={{ fontSize: "clamp(1.4rem, 3vw, 2rem)", marginBottom: 10 }}>All Songs</h1>
-            <p style={{ color: "var(--muted)", fontSize: ".9rem", margin: 0 }}>
-              Subscription active until{" "}
-              <b style={{ color: "var(--ink)" }}>{new Date(session.status.expiresAt).toLocaleString()}</b>
-            </p>
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <AppDownloadsLink className="btn btn-ghost" />
-            <a className="btn btn-ghost" href={`/?token=${encodeURIComponent(token)}`}>
-              Home
-            </a>
-          </div>
-        </div>
-      </div>
+  const expiresAt = session.status.expiresAt;
+  const daysLeft = daysUntil(expiresAt);
+  const who = subscriber?.name || subscriber?.email || "";
 
-      <Suspense fallback={<p style={{ color: "var(--muted)" }}>Loading videos...</p>}>
+  return (
+    <LibraryShell
+      nav={
+        <>
+          <span className="spk-navitem on" title="Library">
+            {NavIcons.library}
+            <span className="spk-lbl">Library</span>
+          </span>
+          <AppDownloadsLink className="spk-navitem" title="Downloads">
+            {NavIcons.downloads}
+            <span className="spk-lbl">Downloads</span>
+          </AppDownloadsLink>
+          <a className="spk-navitem" title="Home" href={`/?token=${encodeURIComponent(token)}`}>
+            {NavIcons.home}
+            <span className="spk-lbl">Home</span>
+          </a>
+        </>
+      }
+      card={
+        <div className="spk-acct">
+          <p className="spk-acct-hi">Signed in as</p>
+          <p className="spk-acct-name" title={who}>
+            {who}
+          </p>
+          <div className="spk-acct-bar" aria-hidden>
+            <span style={{ width: `${Math.min(100, Math.max(6, (daysLeft / 31) * 100))}%` }} />
+          </div>
+          <p className="spk-acct-left">
+            <b>{daysLeft}</b> {daysLeft === 1 ? "day" : "days"} left · until{" "}
+            {new Date(expiresAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+          </p>
+        </div>
+      }
+    >
+      <Suspense
+        fallback={
+          <div className="spk-loading" aria-busy>
+            <div className="sk" style={{ width: 160, height: 14 }} />
+            <div className="sk" style={{ width: "60%", height: 44, marginTop: 14 }} />
+            <div className="sk" style={{ width: "100%", height: 58, marginTop: 28, borderRadius: 20 }} />
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="sk" style={{ width: `${70 - (i % 3) * 12}%`, height: 20, marginTop: 22 }} />
+            ))}
+          </div>
+        }
+      >
         <AppVideoSection
           driveFolderId={event.driveFolderId}
-          subscriberLabel={subscriber?.name || subscriber?.email || ""}
-          expiresAt={session.status.expiresAt}
+          subscriberLabel={who}
+          expiresAt={expiresAt}
           sessionToken={token}
           backendUrl=""
         />
       </Suspense>
-    </div>
+    </LibraryShell>
   );
 }

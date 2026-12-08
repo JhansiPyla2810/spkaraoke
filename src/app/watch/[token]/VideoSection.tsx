@@ -1,5 +1,4 @@
-import { listVideosWithAccessToken } from "@/lib/drive";
-import { getAccessTokenFromRefreshToken } from "@/lib/googleAuth";
+import { listAppCatalog } from "@/lib/appCatalog";
 import VideoGallery from "./VideoGallery";
 
 // Fetching a large folder's video list (thousands of paginated Drive API
@@ -11,17 +10,18 @@ export default async function VideoSection({
   clientName,
   expiresAt,
   grantToken,
+  eventName,
 }: {
   driveFolderId: string;
   clientName: string;
   expiresAt: number;
   grantToken: string;
+  eventName: string;
 }) {
   let videos: { id: string; name: string }[] = [];
   let loadError = false;
   try {
-    const accessToken = await getAccessTokenFromRefreshToken();
-    videos = await listVideosWithAccessToken(driveFolderId, accessToken);
+    videos = await listAppCatalog(driveFolderId);
   } catch {
     loadError = true;
   }
@@ -39,6 +39,12 @@ export default async function VideoSection({
   }
 
   return (
-    <VideoGallery videos={videos} clientName={clientName} expiresAt={expiresAt} grantToken={grantToken} />
+    <VideoGallery
+      videos={videos}
+      clientName={clientName}
+      expiresAt={expiresAt}
+      grantToken={grantToken}
+      eventName={eventName}
+    />
   );
 }

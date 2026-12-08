@@ -8,7 +8,7 @@ import { useState } from "react";
 // server-side isApp check from the request's user-agent).
 export type AppDownloadState = {
   videoId: string;
-  status: "queued" | "downloading" | "complete" | "error" | "blocked";
+  status: "queued" | "downloading" | "complete" | "error" | "blocked" | "idle";
   done?: number;
   total?: number;
   error?: string;
@@ -20,6 +20,7 @@ declare global {
       login: () => Promise<{ ok: boolean; error?: string }>;
       logout: () => Promise<{ ok: boolean }>;
       download?: (videoId: string) => Promise<{ ok: boolean; error?: string }>;
+      cancelDownload?: (videoId: string) => Promise<{ ok: boolean }>;
       getDownloadStates?: () => Promise<AppDownloadState[]>;
       onDownloadProgress?: (cb: (state: AppDownloadState) => void) => () => void;
       openDownloads?: () => void;
