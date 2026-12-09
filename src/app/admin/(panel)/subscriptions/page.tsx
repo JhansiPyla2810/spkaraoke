@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { desc, eq } from "drizzle-orm";
 import { isAuthed } from "@/lib/auth";
@@ -9,12 +8,12 @@ import {
   createSubscriber,
   deleteSubscriber,
   createSubscription,
-  extendSubscription,
   suspendSubscription,
   reactivateSubscription,
   revokeSubscription,
 } from "./actions";
-import { logout } from "../actions";
+import PlanSelect from "../PlanSelect";
+import ConfirmSubmit from "../ConfirmSubmit";
 import SubmitButton from "@/app/components/SubmitButton";
 import LocalTime from "@/app/components/LocalTime";
 
@@ -35,7 +34,7 @@ export default async function SubscriptionsPage() {
   );
 
   return (
-    <div style={{ maxWidth: 1100, margin: "0 auto", padding: "40px 16px 80px" }}>
+    <div className="adm-page">
       <div
         style={{
           display: "flex",
@@ -46,15 +45,9 @@ export default async function SubscriptionsPage() {
           gap: 10,
         }}
       >
-        <h1 style={{ fontFamily: "Archivo, sans-serif", fontSize: "1.5rem" }}>
+        <h1>
           Subscribers ({allSubscribers.length})
         </h1>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <Link className="btn btn-ghost" href="/admin/events">Events &amp; links</Link>
-          <form action={logout}>
-            <SubmitButton className="btn btn-ghost" pendingLabel="Logging out...">Log out</SubmitButton>
-          </form>
-        </div>
       </div>
 
       <form
@@ -145,66 +138,71 @@ export default async function SubscriptionsPage() {
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
                       <form action={createSubscription}>
                         <input type="hidden" name="subscriberId" value={subscriber.id} />
-                        <select
-                          name="plan"
-                          style={{
-                            padding: "6px 8px",
-                            borderRadius: 6,
-                            border: "1px solid var(--line)",
-                            background: "var(--bg)",
-                            color: "var(--ink)",
-                            fontSize: ".78rem",
-                          }}
+                        <PlanSelect name="plan" options={Object.keys(PLAN_DURATION_DAYS)} />
+                        <ConfirmSubmit
+                          title={latestSub ? `Renew ${subscriber.email}?` : `Activate ${subscriber.email}?`}
+                          message={
+                            latestSub
+                              ? "This adds a {plan} period. It starts after their current period ends, so no days are lost, and the subscriber gets access straight away."
+                              : "This starts a {plan} subscription from today. The subscriber gets access straight away."
+                          }
+                          confirmLabel={latestSub ? "Renew" : "Activate"}
                         >
-                          {Object.keys(PLAN_DURATION_DAYS).map((p) => (
-                            <option key={p} value={p}>
-                              {p}
-                            </option>
-                          ))}
-                        </select>
-                        <SubmitButton className="btn btn-ghost" pendingLabel="..." style={{ fontSize: ".78rem", padding: "6px 10px" }}>
                           {latestSub ? "Renew" : "Activate"}
-                        </SubmitButton>
+                        </ConfirmSubmit>
                       </form>
 
                       {latestSub && !latestSub.revoked && (
                         <>
-                          <form action={extendSubscription} style={{ display: "flex", gap: 4 }}>
-                            <input type="hidden" name="id" value={latestSub.id} />
-                            <input type="hidden" name="days" value="7" />
-                            <SubmitButton className="btn btn-ghost" pendingLabel="..." style={{ fontSize: ".78rem", padding: "6px 10px" }}>
-                              +7 days
-                            </SubmitButton>
-                          </form>
                           {latestSub.suspended ? (
                             <form action={reactivateSubscription}>
                               <input type="hidden" name="id" value={latestSub.id} />
-                              <SubmitButton className="btn btn-ghost" pendingLabel="..." style={{ fontSize: ".78rem", padding: "6px 10px" }}>
+                              <ConfirmSubmit
+                                title={`Reactivate ${subscriber.email}?`}
+                                message="Access is restored right away, and the subscriber's app picks it up within seconds."
+                                confirmLabel="Reactivate"
+                              >
                                 Reactivate
-                              </SubmitButton>
+                              </ConfirmSubmit>
                             </form>
                           ) : (
                             <form action={suspendSubscription}>
                               <input type="hidden" name="id" value={latestSub.id} />
-                              <SubmitButton className="btn btn-ghost" pendingLabel="..." style={{ fontSize: ".78rem", padding: "6px 10px" }}>
+                              <ConfirmSubmit
+                                title={`Suspend ${subscriber.email}?`}
+                                message="Their access is paused right away: songs stop playing and downloaded songs can't be played until you reactivate. Nothing is deleted, and you can undo this."
+                                confirmLabel="Suspend"
+                              >
                                 Suspend
-                              </SubmitButton>
+                              </ConfirmSubmit>
                             </form>
                           )}
                           <form action={revokeSubscription}>
                             <input type="hidden" name="id" value={latestSub.id} />
-                            <SubmitButton className="btn btn-ghost" pendingLabel="..." style={{ fontSize: ".78rem", padding: "6px 10px", color: "#B02A37" }}>
+                            <ConfirmSubmit
+                              title={`Revoke ${subscriber.email}?`}
+                              message="This ends their current subscription for good, with no refund of days. Access stops right away. To give them access again you'd have to add a new subscription."
+                              confirmLabel="Revoke"
+                              danger
+                              style={{ color: "#B02A37" }}
+                            >
                               Revoke
-                            </SubmitButton>
+                            </ConfirmSubmit>
                           </form>
                         </>
                       )}
 
                       <form action={deleteSubscriber}>
                         <input type="hidden" name="id" value={subscriber.id} />
-                        <SubmitButton className="btn btn-ghost" pendingLabel="..." style={{ fontSize: ".78rem", padding: "6px 10px", color: "#B02A37" }}>
+                        <ConfirmSubmit
+                          title={`Delete ${subscriber.email}?`}
+                          message="This permanently removes the subscriber, all their subscriptions and their sign-in. It can't be undone."
+                          confirmLabel="Delete"
+                          danger
+                          style={{ color: "#B02A37" }}
+                        >
                           Delete
-                        </SubmitButton>
+                        </ConfirmSubmit>
                       </form>
                     </div>
                   </td>

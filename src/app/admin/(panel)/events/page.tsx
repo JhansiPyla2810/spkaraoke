@@ -6,7 +6,6 @@ import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
 import { getDriveConnectionStatus } from "@/lib/googleAuth";
 import { createEvent, deleteEvent } from "./actions";
-import { logout } from "../actions";
 import SubmitButton from "@/app/components/SubmitButton";
 
 export default async function EventsPage({
@@ -22,17 +21,11 @@ export default async function EventsPage({
   const { google_connected, google_error, create_error } = await searchParams;
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: "40px 16px 80px" }}>
+    <div className="adm-page">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28, flexWrap: "wrap", gap: 10 }}>
-        <h1 style={{ fontFamily: "Archivo, sans-serif", fontSize: "1.5rem" }}>
+        <h1>
           Events ({allEvents.length})
         </h1>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-          <Link className="btn btn-ghost" href="/admin/subscriptions">Subscribers</Link>
-          <form action={logout}>
-            <SubmitButton className="btn btn-ghost" pendingLabel="Logging out...">Log out</SubmitButton>
-          </form>
-        </div>
       </div>
 
       {google_connected && (

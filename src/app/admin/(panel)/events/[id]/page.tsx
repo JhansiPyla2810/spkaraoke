@@ -76,14 +76,14 @@ export default async function EventDetailPage({
   const now = Date.now();
 
   return (
-    <div style={{ maxWidth: 1200, margin: "0 auto", padding: "40px 16px 80px" }}>
+    <div className="adm-page">
       <p style={{ fontSize: ".82rem", marginBottom: 8 }}>
         <Link href="/admin/events" style={{ color: "var(--muted)", textDecoration: "none" }}>
           ← All events
         </Link>
       </p>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 20, flexWrap: "wrap", gap: 10 }}>
-        <h1 style={{ fontFamily: "Archivo, sans-serif", fontSize: "1.5rem" }}>
+        <h1>
           {event.name}
         </h1>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>

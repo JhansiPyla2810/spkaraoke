@@ -46,6 +46,13 @@ export async function getSessionSubscriberId(sessionToken: string): Promise<numb
   return session ? session.subscriberId : null;
 }
 
+// Is this subscriber already signed in on a DIFFERENT device? Signing in again
+// on the same device (reinstall, restart) never counts.
+export async function otherDeviceSignedIn(subscriberId: number, deviceId: string): Promise<boolean> {
+  const rows = await db.select().from(appSessions).where(eq(appSessions.subscriberId, subscriberId));
+  return rows.some((r) => r.deviceId !== deviceId);
+}
+
 export async function startAppSession(subscriberId: number, deviceId: string): Promise<string> {
   const [previous] = await db.select().from(appSessions).where(eq(appSessions.subscriberId, subscriberId));
   await db.delete(appSessions).where(eq(appSessions.subscriberId, subscriberId));

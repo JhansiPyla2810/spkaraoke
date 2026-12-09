@@ -52,11 +52,32 @@ function AppLoginInner() {
   const callback = searchParams.get("callback") ?? "";
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  const [pendingCredential, setPendingCredential] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [gsiReady, setGsiReady] = useState(false);
   const buttonRef = useRef<HTMLDivElement>(null);
   const initialized = useRef(false);
 
   const validLink = !!deviceId && isSafeLoopbackCallback(callback);
+
+  async function finishLogin(credential: string, replace: boolean) {
+    setBusy(true);
+    setError(null);
+    const result = await appLogin(credential, deviceId, replace);
+    setBusy(false);
+    if (!result.ok) {
+      if (result.error === "already_signed_in") {
+        setPendingCredential(credential);
+        return;
+      }
+      setPendingCredential(null);
+      setError(result.error);
+      return;
+    }
+    setPendingCredential(null);
+    setDone(true);
+    window.location.href = `${callback}?token=${encodeURIComponent(result.sessionToken)}`;
+  }
 
   useEffect(() => {
     if (!validLink || !gsiReady || !buttonRef.current) return;
@@ -68,13 +89,7 @@ function AppLoginInner() {
       win.google.accounts.id.initialize({
         client_id: clientId,
         callback: async (response) => {
-          const result = await appLogin(response.credential, deviceId);
-          if (!result.ok) {
-            setError(result.error);
-            return;
-          }
-          setDone(true);
-          window.location.href = `${callback}?token=${encodeURIComponent(result.sessionToken)}`;
+          await finishLogin(response.credential, false);
         },
       });
       initialized.current = true;
@@ -104,13 +119,34 @@ function AppLoginInner() {
         </p>
       )}
 
-      {validLink && !done && (
+      {validLink && !done && !pendingCredential && (
         <>
           <p style={{ color: "var(--muted)", marginBottom: 20 }}>
             Sign in with the Google account your subscription is registered under.
           </p>
           <div ref={buttonRef} style={{ display: "flex", justifyContent: "center" }} />
         </>
+      )}
+
+      {pendingCredential && !done && (
+        <div style={{ textAlign: "left" }}>
+          <p style={{ marginBottom: 8, fontWeight: 700 }}>You&apos;re already signed in on another device</p>
+          <p style={{ color: "var(--muted)", marginBottom: 20 }}>
+            A subscription can be used on one device at a time. Sign out there and use it here?
+          </p>
+          <div style={{ display: "flex", gap: 10 }}>
+            <button
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => finishLogin(pendingCredential, true)}
+            >
+              {busy ? "Signing in…" : "Sign out there & continue"}
+            </button>
+            <button className="btn" disabled={busy} onClick={() => setPendingCredential(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
       )}
 
       {error && (

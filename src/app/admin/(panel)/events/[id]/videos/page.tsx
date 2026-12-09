@@ -35,13 +35,13 @@ export default async function EventVideosPage({ params }: { params: Promise<{ id
   }
 
   return (
-    <div style={{ maxWidth: 900, margin: "0 auto", padding: "40px 16px 80px" }}>
+    <div className="adm-page">
       <p style={{ fontSize: ".82rem", marginBottom: 8 }}>
         <Link href={`/admin/events/${event.id}`} style={{ color: "var(--muted)", textDecoration: "none" }}>
           ← {event.name}
         </Link>
       </p>
-      <h1 style={{ fontFamily: "Archivo, sans-serif", fontSize: "1.5rem", marginBottom: 20 }}>
+      <h1>
         Manage videos — {event.name}
       </h1>
 

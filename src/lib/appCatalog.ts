@@ -80,3 +80,9 @@ export async function listAppCatalog(folderId: string): Promise<Entry> {
     throw e;
   }
 }
+
+// For the admin "Songs health" panel.
+export function catalogStats(folderId: string) {
+  const st = live.get(folderId);
+  return st ? { count: st.videos.length, builtAt: st.builtAt, checkedAt: st.checkedAt } : null;
+}

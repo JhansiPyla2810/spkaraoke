@@ -11,15 +11,39 @@ import LibraryShell, { NavIcons } from "@/components/LibraryShell";
 
 export const dynamic = "force-dynamic";
 
-function ExpiredNotice({ message }: { message: string }) {
+function ExpiredNotice({
+  title,
+  body = "If you think this is a mistake, contact us and we'll send a fresh link.",
+  startsAt,
+}: {
+  title: string;
+  body?: string;
+  startsAt?: number;
+}) {
   return (
-    <div style={{ maxWidth: 480, margin: "120px auto", padding: "0 24px", textAlign: "center" }}>
-      <h1 style={{ fontFamily: "Archivo, sans-serif", fontSize: "1.4rem", marginBottom: 12 }}>
-        {message}
-      </h1>
-      <p style={{ color: "var(--muted)" }}>
-        If you think this is a mistake, contact us and we&apos;ll send a fresh link.
-      </p>
+    <div style={{ minHeight: "70vh", display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }}>
+      <div
+        style={{
+          maxWidth: 460,
+          width: "100%",
+          textAlign: "center",
+          padding: "36px 28px",
+          borderRadius: 20,
+          background: "var(--surface)",
+          border: "1px solid var(--line)",
+        }}
+      >
+        <p style={{ fontSize: ".75rem", fontWeight: 700, letterSpacing: ".14em", textTransform: "uppercase", color: "var(--muted)", marginBottom: 10 }}>
+          Satya Pyla Karaoke
+        </p>
+        <h1 style={{ fontFamily: "Archivo, sans-serif", fontSize: "1.4rem", marginBottom: 12 }}>{title}</h1>
+        {startsAt ? (
+          <p style={{ fontWeight: 700, marginBottom: 12 }}>
+            Opens <LocalTime ms={startsAt} />
+          </p>
+        ) : null}
+        <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>{body}</p>
+      </div>
     </div>
   );
 }
@@ -32,18 +56,18 @@ export default async function WatchPage({
   const { token } = await params;
 
   const [grant] = await db.select().from(accessGrants).where(eq(accessGrants.token, token));
-  if (!grant) return <ExpiredNotice message="This link isn't valid." />;
-  if (grant.revoked) return <ExpiredNotice message="This link has been revoked." />;
+  if (!grant) return <ExpiredNotice title="This link isn't valid" body="Please check you copied the whole link, or contact us for a fresh one." />;
+  if (grant.revoked) return <ExpiredNotice title="This link is no longer active" />;
   if (grant.startsAt > Date.now()) {
-    return <ExpiredNotice message="This link isn't active yet. Please check back at the scheduled time." />;
+    return <ExpiredNotice title="This link isn't open yet" body="Please come back at the time shown above." startsAt={grant.startsAt} />;
   }
   if (grant.expiresAt < Date.now()) {
     await cleanupGrantDriveAccess(grant);
-    return <ExpiredNotice message="This link has expired." />;
+    return <ExpiredNotice title="This link has expired" body="Thank you for singing with us! Contact us if you need access again and we'll send a fresh link." />;
   }
 
   const [event] = await db.select().from(events).where(eq(events.id, grant.eventId));
-  if (!event) return <ExpiredNotice message="This link isn't valid." />;
+  if (!event) return <ExpiredNotice title="This link isn't valid" body="Please check you copied the whole link, or contact us for a fresh one." />;
 
   return (
     <SessionGate token={token}>

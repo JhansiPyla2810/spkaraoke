@@ -155,3 +155,14 @@ export const offlineDownloads = sqliteTable('offline_downloads', {
   status: text('status').notNull().default('active'),
   createdAt: integer('created_at').notNull(),
 });
+
+// Every time the desktop app notices a screen/audio recorder running while
+// signed in (warn-only on the user's side; this is the admin-side record).
+export const recordingEvents = sqliteTable('recording_events', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  subscriberId: integer('subscriber_id').notNull(),
+  deviceId: text('device_id').notNull(),
+  // Comma-separated names of what was detected, e.g. "OBS Studio, BlackHole".
+  detected: text('detected').notNull(),
+  detectedAt: integer('detected_at').notNull(),
+});
