@@ -3,10 +3,12 @@ import { desc } from "drizzle-orm";
 import { isAuthed } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { recordingEvents, subscribers } from "@/lib/schema";
+import { ensureRecordingTable } from "@/lib/recordingTable";
 import LocalTime from "@/app/components/LocalTime";
 
 export default async function RecordingsPage() {
   if (!(await isAuthed())) redirect("/admin");
+  await ensureRecordingTable();
   const [events, subs] = await Promise.all([
     db.select().from(recordingEvents).orderBy(desc(recordingEvents.detectedAt)).limit(200),
     db.select().from(subscribers),
