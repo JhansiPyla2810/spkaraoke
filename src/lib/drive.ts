@@ -57,6 +57,35 @@ export async function listVideosWithAccessToken(
   return files;
 }
 
+// Cheap "what changed" query: videos in the folder modified since a time,
+// including trashed ones so the caller can drop them. One small Drive call.
+export async function listChangedVideos(
+  folderId: string,
+  accessToken: string,
+  sinceIso: string
+): Promise<((DriveVideoFile & { copyRequiresWriterPermission?: boolean }) & { trashed?: boolean })[]> {
+  const out: ((DriveVideoFile & { copyRequiresWriterPermission?: boolean }) & { trashed?: boolean })[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      q: `'${folderId}' in parents and mimeType contains 'video/' and modifiedTime > '${sinceIso}'`,
+      fields: 'nextPageToken,files(id,name,mimeType,copyRequiresWriterPermission,trashed)',
+      pageSize: '1000',
+      supportsAllDrives: 'true',
+      includeItemsFromAllDrives: 'true',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) throw new Error(`Drive API error (${res.status}): ${await res.text()}`);
+    const data = (await res.json()) as { files?: typeof out; nextPageToken?: string };
+    out.push(...(data.files ?? []));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
 export type DriveFileDetails = DriveVideoFile & { size?: string };
 
 // Lists every file (not just videos) in a folder, for the admin file-manager.

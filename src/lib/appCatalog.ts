@@ -1,48 +1,82 @@
 import { unstable_cache } from "next/cache";
-import { listVideosWithAccessToken } from "@/lib/drive";
+import { listChangedVideos, listVideosWithAccessToken } from "@/lib/drive";
 import { getAppDriveToken } from "@/lib/appDriveToken";
 
-// App-only: the full catalog (~6,000 videos) takes about 7 seconds and six
-// Drive calls to list, and used to be re-listed for every person on every
-// app open. Share one copy for a couple of minutes instead, so a song added
-// in Drive shows up within CATALOG_TTL_MS, not instantly.
-const CATALOG_TTL_MS = 2 * 60 * 1000;
-
+// Listing the whole 6,000-song folder from Drive takes ~8-10 s, so it is not
+// done per visit:
+//  1. The full list lives in Next's shared data cache (survives cold starts,
+//     shared by all instances) and is rebuilt in the background about once an
+//     hour; stale copies are served instantly meanwhile.
+//  2. On top of that, every visit asks Drive one small question - "which
+//     videos changed since the list was built?" - and merges the answer in.
+//     So a song added (or removed/renamed) in Drive shows up within seconds,
+//     at the cost of one ~0.3 s call, made at most once every DELTA_EVERY_MS.
 type Entry = Awaited<ReturnType<typeof listVideosWithAccessToken>>;
+type Snapshot = { builtAt: number; videos: Entry };
 
-// Listing the 6,000-song folder from Google Drive takes ~8-10 seconds, so the
-// list is also kept in Next's shared data cache: it survives cold starts and
-// is shared by every server instance. After CATALOG_REVALIDATE_SEC the old
-// list is still served instantly while a fresh one is fetched in the
-// background, so nobody waits on Drive after the very first load. Songs added
-// in Drive appear within a few minutes. Tag "drive-catalog" can force a refresh.
-const CATALOG_REVALIDATE_SEC = 5 * 60;
-const fetchCatalog = unstable_cache(
-  async (folderId: string): Promise<Entry> => listVideosWithAccessToken(folderId, await getAppDriveToken()),
-  ["drive-catalog-v1"],
-  { revalidate: CATALOG_REVALIDATE_SEC, tags: ["drive-catalog"] },
+const FULL_REBUILD_SEC = 60 * 60;
+const DELTA_EVERY_MS = 10 * 1000;
+const SKEW_MS = 60 * 1000; // clock difference between us and Google
+
+const fetchFull = unstable_cache(
+  async (folderId: string): Promise<Snapshot> => {
+    const builtAt = Date.now();
+    return { builtAt, videos: await listVideosWithAccessToken(folderId, await getAppDriveToken()) };
+  },
+  ["drive-catalog-v2"],
+  { revalidate: FULL_REBUILD_SEC, tags: ["drive-catalog"] },
 );
-const cache = new Map<string, { at: number; videos: Entry }>();
+
+const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+const live = new Map<string, { builtAt: number; syncedAt: number; checkedAt: number; videos: Entry }>();
 const inFlight = new Map<string, Promise<Entry>>();
 
-export async function listAppCatalog(folderId: string): Promise<Entry> {
-  const hit = cache.get(folderId);
-  if (hit && Date.now() - hit.at < CATALOG_TTL_MS) return hit.videos;
+async function refresh(folderId: string): Promise<Entry> {
+  const base = await fetchFull(folderId);
+  let st = live.get(folderId);
+  if (!st || st.builtAt !== base.builtAt) {
+    st = { builtAt: base.builtAt, syncedAt: base.builtAt, checkedAt: 0, videos: base.videos };
+  }
+  if (Date.now() - st.checkedAt < DELTA_EVERY_MS) {
+    live.set(folderId, st);
+    return st.videos;
+  }
+  try {
+    const startedAt = Date.now();
+    const changes = await listChangedVideos(
+      folderId,
+      await getAppDriveToken(),
+      new Date(st.syncedAt - SKEW_MS).toISOString(),
+    );
+    let videos = st.videos;
+    if (changes.length) {
+      const byId = new Map(videos.map((v) => [v.id, v]));
+      for (const c of changes) {
+        if (c.trashed) byId.delete(c.id);
+        else byId.set(c.id, { id: c.id, name: c.name, mimeType: c.mimeType, copyRequiresWriterPermission: c.copyRequiresWriterPermission });
+      }
+      videos = [...byId.values()].sort((a, b) => collator.compare(a.name, b.name));
+    }
+    st = { ...st, videos, syncedAt: startedAt, checkedAt: Date.now() };
+  } catch {
+    // Drive hiccup: keep the list we have and try again shortly.
+    st = { ...st, checkedAt: Date.now() };
+  }
+  live.set(folderId, st);
+  return st.videos;
+}
 
+export async function listAppCatalog(folderId: string): Promise<Entry> {
   let pending = inFlight.get(folderId);
   if (!pending) {
-    pending = (async () => {
-      const videos = await fetchCatalog(folderId);
-      cache.set(folderId, { at: Date.now(), videos });
-      return videos;
-    })().finally(() => inFlight.delete(folderId));
+    pending = refresh(folderId).finally(() => inFlight.delete(folderId));
     inFlight.set(folderId, pending);
   }
   try {
     return await pending;
   } catch (e) {
-    // Drive hiccup: serve the last good copy rather than an error.
-    if (hit) return hit.videos;
+    const prev = live.get(folderId);
+    if (prev) return prev.videos;
     throw e;
   }
 }
