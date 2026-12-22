@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { accessGrants, events } from "@/lib/schema";
+import { parentsInLibrary } from "@/lib/appCatalog";
 import { getAccessTokenFromRefreshToken } from "@/lib/googleAuth";
 import { adminCookieName, deviceCookieName } from "@/lib/deviceSession";
 
@@ -65,7 +66,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   );
   if (!metaRes.ok) return NextResponse.json({ error: "Not found" }, { status: 404 });
   const meta = (await metaRes.json()) as { parents?: string[] };
-  if (!meta.parents?.includes(event.driveFolderId)) {
+  if (!(await parentsInLibrary(event.driveFolderId, meta.parents))) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 

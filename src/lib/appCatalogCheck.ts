@@ -1,3 +1,5 @@
+import { parentsInLibrary } from "@/lib/appCatalog";
+
 // Is this Drive file inside the All Songs folder? Used before streaming a
 // file or issuing a ticket for it - without it, a valid session could ask
 // for any file ID. A playing video makes several requests, so a positive
@@ -15,7 +17,7 @@ export async function fileInCatalog(fileId: string, folderId: string, accessToke
   );
   if (!res.ok) return false;
   const meta = (await res.json()) as { parents?: string[] };
-  if (!meta.parents?.includes(folderId)) return false;
+  if (!(await parentsInLibrary(folderId, meta.parents))) return false;
   if (known.size > 2000) known.clear();
   known.set(key, Date.now() + TTL_MS);
   return true;

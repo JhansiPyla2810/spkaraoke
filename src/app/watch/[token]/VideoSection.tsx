@@ -1,4 +1,4 @@
-import { listAppCatalog } from "@/lib/appCatalog";
+import { listAppLibrary } from "@/lib/appCatalog";
 import VideoGallery from "./VideoGallery";
 
 // Fetching a large folder's video list (thousands of paginated Drive API
@@ -18,10 +18,11 @@ export default async function VideoSection({
   grantToken: string;
   eventName: string;
 }) {
-  let videos: { id: string; name: string }[] = [];
+  let videos: { id: string; name: string; folderId: string | null }[] = [];
+  let folders: { id: string; name: string; parentId: string | null }[] = [];
   let loadError = false;
   try {
-    videos = await listAppCatalog(driveFolderId);
+    ({ videos, folders } = await listAppLibrary(driveFolderId));
   } catch {
     loadError = true;
   }
@@ -41,6 +42,7 @@ export default async function VideoSection({
   return (
     <VideoGallery
       videos={videos}
+      folders={folders}
       clientName={clientName}
       expiresAt={expiresAt}
       grantToken={grantToken}

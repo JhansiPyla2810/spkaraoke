@@ -4,7 +4,7 @@ import { appVideoUrl, appVideoInfoUrl, resolveAppVideoUrl } from "@/lib/appVideo
 import { useEffect, useMemo, useRef, useState } from "react";
 import AppVideoPlayer from "./AppVideoPlayer";
 import AccessEndedNotice from "@/components/AccessEndedNotice";
-import LibraryBrowser, { Icon, type Video } from "@/components/LibraryBrowser";
+import LibraryBrowser, { Icon, type Folder, type Video } from "@/components/LibraryBrowser";
 import { parseEnded, type EndedCode } from "@/lib/accessEnded";
 import type { AppDownloadState } from "@/components/AppSignInLink";
 
@@ -99,12 +99,14 @@ const FALLBACK_SESSION_CHECK_INTERVAL_MS = 30000;
 // page reload. Stream URLs go against /api/app/stream, not /api/stream.
 export default function AppVideoGallery({
   videos,
+  folders,
   subscriberLabel,
   expiresAt,
   sessionToken,
   backendUrl,
 }: {
   videos: Video[];
+  folders?: Folder[];
   subscriberLabel: string;
   expiresAt: number;
   sessionToken: string;
@@ -191,6 +193,7 @@ export default function AppVideoGallery({
     <div>
       <LibraryBrowser
         videos={videos}
+        folders={folders}
         onOpen={setActiveVideo}
         recentKey="spk.recent"
         savedIds={canDownload ? savedIds : undefined}

@@ -86,6 +86,96 @@ export async function listChangedVideos(
   return out;
 }
 
+export const FOLDER_MIME = 'application/vnd.google-apps.folder';
+
+export type TreeVideo = DriveVideoFile & { copyRequiresWriterPermission?: boolean; folderId: string | null };
+export type TreeFolder = { id: string; name: string; parentId: string | null };
+
+// Lists a folder AND every folder under it. Each folder is listed with its
+// own call, several at a time, so a library split into sub-folders loads
+// faster than one giant flat folder. Videos carry the folder they sit in
+// (null = directly in the root); folders carry their parent (null = a
+// top-level folder).
+export async function listTreeWithAccessToken(
+  rootId: string,
+  accessToken: string
+): Promise<{ videos: TreeVideo[]; folders: TreeFolder[] }> {
+  const videos: TreeVideo[] = [];
+  const folders: TreeFolder[] = [];
+  const queue: string[] = [rootId];
+  const CONCURRENCY = 8;
+
+  async function listOne(folderId: string) {
+    let pageToken: string | undefined;
+    do {
+      const params = new URLSearchParams({
+        q: `'${folderId}' in parents and trashed = false and (mimeType contains 'video/' or mimeType = '${FOLDER_MIME}')`,
+        fields: 'nextPageToken,files(id,name,mimeType,copyRequiresWriterPermission)',
+        orderBy: 'name_natural',
+        pageSize: '1000',
+        supportsAllDrives: 'true',
+        includeItemsFromAllDrives: 'true',
+      });
+      if (pageToken) params.set('pageToken', pageToken);
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (!res.ok) throw new Error(`Drive API error (${res.status}): ${await res.text()}`);
+      const data = (await res.json()) as {
+        files?: (DriveVideoFile & { copyRequiresWriterPermission?: boolean })[];
+        nextPageToken?: string;
+      };
+      const here = folderId === rootId ? null : folderId;
+      for (const f of data.files ?? []) {
+        if (f.mimeType === FOLDER_MIME) {
+          folders.push({ id: f.id, name: f.name, parentId: here });
+          queue.push(f.id);
+        } else {
+          videos.push({ ...f, folderId: here });
+        }
+      }
+      pageToken = data.nextPageToken;
+    } while (pageToken);
+  }
+
+  while (queue.length) {
+    const batch = queue.splice(0, CONCURRENCY);
+    await Promise.all(batch.map(listOne));
+  }
+  return { videos, folders };
+}
+
+// Cheap "what changed?" query across the whole Drive: videos and folders
+// modified since a time, trashed ones included (with their parents) so the
+// caller can add, rename and remove entries without re-listing everything.
+export type ChangedItem = DriveVideoFile & {
+  copyRequiresWriterPermission?: boolean;
+  trashed?: boolean;
+  parents?: string[];
+};
+export async function listChangedItems(accessToken: string, sinceIso: string): Promise<ChangedItem[]> {
+  const out: ChangedItem[] = [];
+  let pageToken: string | undefined;
+  do {
+    const params = new URLSearchParams({
+      q: `(mimeType contains 'video/' or mimeType = '${FOLDER_MIME}') and modifiedTime > '${sinceIso}'`,
+      fields: 'nextPageToken,files(id,name,mimeType,copyRequiresWriterPermission,trashed,parents)',
+      pageSize: '1000',
+      supportsAllDrives: 'true',
+      includeItemsFromAllDrives: 'true',
+    });
+    if (pageToken) params.set('pageToken', pageToken);
+    const res = await fetch(`https://www.googleapis.com/drive/v3/files?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!res.ok) throw new Error(`Drive API error (${res.status}): ${await res.text()}`);
+    const data = (await res.json()) as { files?: ChangedItem[]; nextPageToken?: string };
+    out.push(...(data.files ?? []));
+    pageToken = data.nextPageToken;
+  } while (pageToken);
+  return out;
+}
+
 export type DriveFileDetails = DriveVideoFile & { size?: string };
 
 // Lists every file (not just videos) in a folder, for the admin file-manager.
@@ -197,9 +287,8 @@ function sleep(ms: number) {
 }
 
 export async function lockdownFolderVideos(folderId: string, accessToken: string): Promise<LockdownResult> {
-  const files = (await listVideosWithAccessToken(folderId, accessToken)) as (DriveVideoFile & {
-    copyRequiresWriterPermission?: boolean;
-  })[];
+  // Includes videos inside sub-folders.
+  const { videos: files } = await listTreeWithAccessToken(folderId, accessToken);
 
   const result: LockdownResult = { total: files.length, alreadyLocked: 0, newlyLocked: 0, failed: 0 };
   const pending = files.filter((f) => {

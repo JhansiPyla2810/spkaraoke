@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
 import { getAppDriveToken } from "@/lib/appDriveToken";
+import { parentsInLibrary } from "@/lib/appCatalog";
 
 // Offline downloads read the catalog live from Drive - no separate prepared
 // copy - so a newly uploaded video is downloadable immediately and a
@@ -36,7 +37,7 @@ export async function getCatalogVideoMeta(fileId: string): Promise<VideoMeta | n
     parents?: string[];
     trashed?: boolean;
   };
-  if (m.trashed || !m.parents?.includes(folderId) || !m.mimeType?.startsWith("video/")) return null;
+  if (m.trashed || !m.mimeType?.startsWith("video/") || !(await parentsInLibrary(folderId, m.parents))) return null;
   if (!m.size || !m.md5Checksum) return null;
   return { size: Number(m.size), md5: m.md5Checksum, mimeType: m.mimeType, name: m.name ?? "Untitled" };
 }

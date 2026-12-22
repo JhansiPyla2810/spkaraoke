@@ -6,7 +6,8 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 // event-link gallery both render this. Callers pass what differs (how a song
 // opens, optional per-song action such as Download, which songs are "saved").
 
-export type Video = { id: string; name: string };
+export type Video = { id: string; name: string; folderId?: string | null };
+export type Folder = { id: string; name: string; parentId: string | null };
 type Song = Video & { title: string; letter: string; hay: string };
 
 // Drive file names are raw: ALL CAPS, lower case, underscores, YouTube leftovers.
@@ -87,6 +88,11 @@ export const Icon = {
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
+    </svg>
+  ),
+  folder: (
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
     </svg>
   ),
   note: (
@@ -254,6 +260,23 @@ const GALLERY_CSS = `
 .spk-empty{ text-align:center; padding:72px 16px; color:var(--muted); }
 .spk-empty strong{ display:block; color:var(--ink); font:600 1.25rem var(--spk-font); margin-bottom:6px; }
 .spk-more{ height:1px; }
+.spk-view{ display:inline-flex; gap:2px; padding:3px; border-radius:999px; background:var(--surface); border:1px solid var(--line); margin-left:auto; }
+.spk-view button{ border:0; background:transparent; color:var(--muted); padding:6px 14px; border-radius:999px; font:600 .78rem var(--spk-font); cursor:pointer; }
+.spk-view button[aria-pressed="true"]{ background:var(--ink); color:var(--bg); }
+.spk-crumbs{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin:6px 0 14px; font:600 .9rem var(--spk-font); }
+.spk-crumbs button{ border:0; background:transparent; color:var(--muted); font:inherit; cursor:pointer; padding:4px 8px; border-radius:8px; }
+.spk-crumbs button:hover{ color:var(--ink); background:var(--surface); }
+.spk-crumbs .cur{ color:var(--ink); padding:4px 8px; }
+.spk-crumbs i{ font-style:normal; color:var(--muted); }
+.spk-folders{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin:4px 0 22px; padding:0; list-style:none; }
+.spk-folder{ display:flex; align-items:center; gap:14px; width:100%; padding:16px 18px; border-radius:18px; border:1px solid var(--line); background:var(--surface); color:var(--ink);
+  font-family:var(--spk-font); text-align:left; cursor:pointer; transition:transform .15s, border-color .15s, background .15s; }
+.spk-folder:hover{ transform:translateY(-2px); border-color:var(--accent); background:var(--surface2); }
+.spk-folder .ficon{ flex:none; width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; background:var(--brand-gradient); color:var(--accent-ink); }
+.spk-folder b{ display:block; font:700 1rem var(--spk-font); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.spk-folder small{ display:block; margin-top:2px; font:500 .78rem var(--spk-font); color:var(--muted); }
+.spk-folder .fmeta{ min-width:0; }
+.spk-subhead{ margin:6px 0 10px; font:700 .72rem var(--spk-font); letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
 @media (max-width:640px){ .spk-rhint{ display:none; } .spk-dl-text{ display:none; } .spk-dl{ padding:0 11px; } .spk-rsaved{ display:none; } .spk-letter{ top:190px; } }
 @media (prefers-reduced-motion: reduce){ .spk-tart,.spk-tplay,.spk-rplay{ transition:none; } }
 `;
@@ -262,6 +285,7 @@ const PAGE_SIZE = 150;
 
 export default function LibraryBrowser({
   videos,
+  folders,
   onOpen,
   recentKey,
   savedIds,
@@ -270,6 +294,8 @@ export default function LibraryBrowser({
   title = "Find your next song",
 }: {
   videos: Video[];
+  /** Sub-folders of the library, if the Drive folder has any. */
+  folders?: Folder[];
   onOpen: (v: Video) => void;
   /** localStorage key for "Continue singing" (kept separate per product). */
   recentKey: string;
@@ -284,9 +310,12 @@ export default function LibraryBrowser({
   const [letter, setLetter] = useState<string | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [view, setView] = useState<"folders" | "flat">("folders");
+  const [path, setPath] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const moreRef = useRef<HTMLDivElement>(null);
   const hasSaved = !!savedIds;
+  const hasFolders = !!folders?.length;
 
   // Clean titles, sorted once. ~6,000 songs, so this is memoised.
   const songs = useMemo<Song[]>(() => {
@@ -298,21 +327,60 @@ export default function LibraryBrowser({
       .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }));
   }, [videos]);
   const byId = useMemo(() => new Map(songs.map((s) => [s.id, s])), [songs]);
-  const letterCounts = useMemo(() => {
-    const m = new Map<string, number>();
-    for (const s of songs) m.set(s.letter, (m.get(s.letter) ?? 0) + 1);
-    return m;
-  }, [songs]);
   const savedSongs = useMemo(() => (savedIds ? songs.filter((s) => savedIds.has(s.id)) : []), [songs, savedIds]);
   const recentSongs = useMemo(() => recent.map((id) => byId.get(id)).filter((s): s is Song => !!s), [recent, byId]);
 
+  // Folder view applies only to the main tab with no search: searching always
+  // looks through every folder.
+  const inFolderMode = hasFolders && view === "folders" && filter === "all" && !query.trim();
+  const folderById = useMemo(() => new Map((folders ?? []).map((f) => [f.id, f])), [folders]);
+  const childFolders = useMemo(
+    () =>
+      (folders ?? [])
+        .filter((f) => f.parentId === path)
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })),
+    [folders, path],
+  );
+  // Songs under each folder, including every sub-folder below it.
+  const folderCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of songs) {
+      let id = s.folderId ?? null;
+      for (let guard = 0; id && guard < 30; guard++) {
+        m.set(id, (m.get(id) ?? 0) + 1);
+        id = folderById.get(id)?.parentId ?? null;
+      }
+    }
+    return m;
+  }, [songs, folderById]);
+  const crumbs = useMemo(() => {
+    const out: Folder[] = [];
+    let id = path;
+    for (let guard = 0; id && guard < 30; guard++) {
+      const f = folderById.get(id);
+      if (!f) break;
+      out.unshift(f);
+      id = f.parentId;
+    }
+    return out;
+  }, [path, folderById]);
+  const scopeSongs = useMemo(
+    () => (inFolderMode ? songs.filter((s) => (s.folderId ?? null) === path) : songs),
+    [songs, inFolderMode, path],
+  );
+  const letterCounts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const s of scopeSongs) m.set(s.letter, (m.get(s.letter) ?? 0) + 1);
+    return m;
+  }, [scopeSongs]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const base = filter === "saved" ? savedSongs : filter === "recent" ? recentSongs : songs;
+    const base = filter === "saved" ? savedSongs : filter === "recent" ? recentSongs : scopeSongs;
     return base.filter((s) => (!q || s.hay.includes(q)) && (!letter || s.letter === letter));
-  }, [songs, savedSongs, recentSongs, filter, query, letter]);
+  }, [scopeSongs, savedSongs, recentSongs, filter, query, letter]);
   const savedCount = savedSongs.length;
-  const isHome = !query.trim() && !letter && filter === "all";
+  const isHome = !query.trim() && !letter && filter === "all" && (!inFolderMode || path === null);
 
   useEffect(() => {
     // Read after mount so the server and first client render match.
@@ -323,6 +391,22 @@ export default function LibraryBrowser({
       } catch {}
     });
   }, [recentKey]);
+  useEffect(() => {
+    queueMicrotask(() => {
+      try {
+        if (localStorage.getItem("spk.libview") === "flat") setView("flat");
+      } catch {}
+    });
+  }, []);
+  const chooseView = (v: "folders" | "flat") => {
+    setView(v);
+    setPath(null);
+    setLetter(null);
+    setVisibleCount(PAGE_SIZE);
+    try {
+      localStorage.setItem("spk.libview", v);
+    } catch {}
+  };
   const openSong = (v: Video) => {
     setRecent((prev) => {
       const next = [v.id, ...prev.filter((id) => id !== v.id)].slice(0, RECENT_MAX);
@@ -414,6 +498,16 @@ export default function LibraryBrowser({
           <button type="button" className="spk-tab" aria-pressed={filter === "recent"} onClick={() => { setFilter("recent"); resetView(); }}>
             Recently played
           </button>
+          {hasFolders && filter === "all" && (
+            <div className="spk-view" role="group" aria-label="Library view">
+              <button type="button" aria-pressed={view === "folders"} onClick={() => chooseView("folders")}>
+                By folder
+              </button>
+              <button type="button" aria-pressed={view === "flat"} onClick={() => chooseView("flat")}>
+                All songs
+              </button>
+            </div>
+          )}
           {!isHome && (
             <span className="spk-found">
               {filtered.length.toLocaleString()} {filtered.length === 1 ? "song" : "songs"}
@@ -447,12 +541,56 @@ export default function LibraryBrowser({
         </Rail>
       )}
 
-      {filtered.length === 0 ? (
+      {inFolderMode && !letter && (
+        <>
+          <div className="spk-crumbs" role="navigation" aria-label="Folder path">
+            {path === null ? (
+              <span className="cur">All folders</span>
+            ) : (
+              <button type="button" onClick={() => { setPath(null); resetView(); }}>
+                All folders
+              </button>
+            )}
+            {crumbs.map((c, i) => (
+              <Fragment key={c.id}>
+                <i>›</i>
+                {i === crumbs.length - 1 ? (
+                  <span className="cur">{c.name}</span>
+                ) : (
+                  <button type="button" onClick={() => { setPath(c.id); resetView(); }}>
+                    {c.name}
+                  </button>
+                )}
+              </Fragment>
+            ))}
+          </div>
+          {childFolders.length > 0 && (
+            <ul className="spk-folders">
+              {childFolders.map((f) => (
+                <li key={f.id}>
+                  <button type="button" className="spk-folder" onClick={() => { setPath(f.id); setLetter(null); resetView(); }}>
+                    <span className="ficon">{Icon.folder}</span>
+                    <span className="fmeta">
+                      <b title={f.name}>{f.name}</b>
+                      <small>{(folderCounts.get(f.id) ?? 0).toLocaleString()} {(folderCounts.get(f.id) ?? 0) === 1 ? "song" : "songs"}</small>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {childFolders.length > 0 && filtered.length > 0 && <p className="spk-subhead">Songs in this folder</p>}
+        </>
+      )}
+
+      {filtered.length === 0 && inFolderMode && childFolders.length > 0 ? null : filtered.length === 0 ? (
         <div className="spk-empty">
           <strong>
-            {filter === "saved" && !query ? "Nothing saved yet" : filter === "recent" && !query ? "Nothing played yet" : "No songs found"}
+            {inFolderMode ? "This folder is empty" : filter === "saved" && !query ? "Nothing saved yet" : filter === "recent" && !query ? "Nothing played yet" : "No songs found"}
           </strong>
-          {filter === "saved" && !query
+          {inFolderMode
+            ? "No songs have been added here yet."
+            : filter === "saved" && !query
             ? "Use the download button on any song to watch it without internet."
             : filter === "recent" && !query
               ? "Songs you play will show up here."

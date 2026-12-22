@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
-import { listAppCatalog } from "@/lib/appCatalog";
+import { listAppLibrary } from "@/lib/appCatalog";
 import { checkAppSession } from "@/lib/appAuth";
 
 // Full catalog is always the "All Songs" event folder - subscribers get
@@ -21,8 +21,8 @@ export async function GET(request: NextRequest) {
   if (!event) return NextResponse.json({ error: "catalog_not_found" }, { status: 404 });
 
   try {
-    const videos = await listAppCatalog(event.driveFolderId);
-    return NextResponse.json({ videos });
+    const { videos, folders } = await listAppLibrary(event.driveFolderId);
+    return NextResponse.json({ videos, folders });
   } catch (e) {
     console.error("[api/app/videos] Drive list failed:", e instanceof Error ? e.message : e);
     return NextResponse.json({ error: "drive_unavailable" }, { status: 502 });

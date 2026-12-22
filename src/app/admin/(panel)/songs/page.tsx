@@ -38,6 +38,7 @@ export default async function SongsHealthPage() {
         {row("Google Drive connected", auth ? "Yes" : "No - reconnect it", !auth)}
         {row("All Songs folder", ev ? "Set" : "Missing", !ev)}
         {row("Songs in the library", error ? "Couldn't load" : (stats?.count ?? "—").toLocaleString?.() ?? stats?.count, !!error)}
+        {stats && stats.folders > 0 && row("Folders in the library", stats.folders)}
         {row("Full list last built", stats ? <LocalTime ms={stats.builtAt} /> : "—")}
         {row("Last checked for new songs", stats?.checkedAt ? <LocalTime ms={stats.checkedAt} /> : "—")}
         {error && row("Problem", error, true)}

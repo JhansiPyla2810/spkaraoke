@@ -1,4 +1,4 @@
-import { listAppCatalog } from "@/lib/appCatalog";
+import { listAppLibrary } from "@/lib/appCatalog";
 import AppVideoGallery from "./AppVideoGallery";
 
 // Same reasoning as the website's VideoSection: listing a large folder can
@@ -17,10 +17,11 @@ export default async function AppVideoSection({
   sessionToken: string;
   backendUrl: string;
 }) {
-  let videos: { id: string; name: string }[] = [];
+  let videos: { id: string; name: string; folderId: string | null }[] = [];
+  let folders: { id: string; name: string; parentId: string | null }[] = [];
   let loadError = false;
   try {
-    videos = await listAppCatalog(driveFolderId);
+    ({ videos, folders } = await listAppLibrary(driveFolderId));
   } catch (e) {
     console.error("[app-player] video list failed:", e instanceof Error ? e.message : e);
     loadError = true;
@@ -41,6 +42,7 @@ export default async function AppVideoSection({
   return (
     <AppVideoGallery
       videos={videos}
+      folders={folders}
       subscriberLabel={subscriberLabel}
       expiresAt={expiresAt}
       sessionToken={sessionToken}
