@@ -32,13 +32,7 @@ export default function LibraryShell({ nav, card, children }: { nav: ReactNode; 
       <aside className="spk-side">
         <AppShellToggle />
         <div className="spk-brand">
-          <span className="spk-logo" aria-hidden>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 18V6l11-2v12" />
-              <circle cx="6.5" cy="18" r="2.5" />
-              <circle cx="17.5" cy="16" r="2.5" />
-            </svg>
-          </span>
+          <img className="spk-logo" src="/assets/logo-sm.png" alt="" width={38} height={38} />
           <span className="spk-brandname">
             Satya Pyla
             <small>Karaoke</small>
@@ -83,7 +77,7 @@ body{ background:#1C2128; }
 .spk-app[data-collapsed="1"] .spk-brand{ justify-content:center; padding:0; }
 .spk-app[data-collapsed="1"] .spk-navitem{ justify-content:center; padding:12px 0; }
 .spk-brand{ display:flex; align-items:center; gap:12px; padding:0 8px; }
-.spk-logo{ width:38px; height:38px; flex:none; border-radius:12px; display:flex; align-items:center; justify-content:center; background:var(--brand-gradient); color:var(--accent-ink); }
+.spk-logo{ width:38px; height:38px; flex:none; border-radius:12px; object-fit:cover; display:block; }
 .spk-brandname{ font:600 1.02rem/1.1 var(--spk-font); white-space:nowrap; }
 .spk-brandname small{ display:block; font:700 .64rem var(--spk-font); letter-spacing:.2em; text-transform:uppercase; color:var(--accent-warm); margin-top:3px; }
 .spk-nav{ display:flex; flex-direction:column; gap:4px; }

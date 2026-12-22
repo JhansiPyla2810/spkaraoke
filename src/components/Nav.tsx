@@ -53,25 +53,7 @@ export default function Nav({
     <nav>
       <div className="navrow">
         <div className="brand">
-          <span className="logo-mark" aria-hidden="true">
-            <svg className="disc" viewBox="0 0 32 32">
-              <circle cx="16" cy="16" r="15" fill="#15171A" />
-              <circle className="groove" cx="16" cy="16" r="12" fill="none" stroke="#FFFFFF" strokeWidth={1} />
-              <circle className="groove" cx="16" cy="16" r="9" fill="none" stroke="#FFFFFF" strokeWidth={1} />
-              <circle className="groove" cx="16" cy="16" r="6" fill="none" stroke="#FFFFFF" strokeWidth={1} />
-              <circle cx="16" cy="16" r="2.6" fill="#3D6E77" />
-            </svg>
-            <span className="ping" />
-            <span className="badge">
-              <svg viewBox="0 0 24 24" fill="none">
-                <circle cx="7" cy="18" r="3.2" fill="#FFFFFF" />
-                <circle cx="16" cy="16" r="3.2" fill="#FFFFFF" />
-                <rect x="9" y="4" width="1.8" height="14.5" fill="#FFFFFF" />
-                <rect x="17.8" y="3" width="1.8" height="13" fill="#FFFFFF" />
-                <path d="M9 4 L19.6 3 L19.6 6.5 L9 7.5 Z" fill="#FFFFFF" />
-              </svg>
-            </span>
-          </span>
+          <img className="brand-logo" src="/assets/logo-sm.png" alt="" width={34} height={34} />
           Satya Pyla Karaoke
         </div>
         <div className="navlinks">

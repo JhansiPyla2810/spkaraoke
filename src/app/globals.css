@@ -102,6 +102,7 @@ nav{
   letter-spacing:-.01em;
   display:flex; align-items:center; gap:9px;
 }
+.brand-logo{ width:34px; height:34px; border-radius:10px; flex-shrink:0; object-fit:cover; }
 .logo-mark{
   position:relative; width:32px; height:32px; flex-shrink:0;
 }
