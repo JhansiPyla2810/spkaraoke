@@ -59,6 +59,13 @@ export const PLAYER_CSS = `
 .pl-spacer{ flex:1; }
 .pl-speed{ flex:none; height:32px; padding:0 13px; border-radius:999px; border:1px solid rgba(255,255,255,.3); background:transparent; color:#fff; font:700 .76rem var(--spk-font,system-ui); cursor:pointer; transition:all .15s; }
 .pl-speed:hover{ background:rgba(255,255,255,.16); }
+/* Phones and short landscape screens: much smaller watermark, pinned to the top-left corner of the screen. */
+@media (max-width:900px), (max-height:520px){
+  .pl-wm{ top:6px !important; left:6px !important; padding:6px 10px; border-radius:8px; line-height:1.4; max-width:72%; backdrop-filter:none; background:rgba(0,0,0,.45); }
+  .pl-wm .l1{ font-size:.82rem; font-weight:600; }
+  .pl-wm .l3{ font-size:.7rem; }
+  .pl-wm .l4{ font-size:.65rem; }
+}
 @media (max-width:640px){ .pl-vol{ display:none; } .pl-bar{ padding:40px 12px 10px; } }
 @media (prefers-reduced-motion: reduce){ .pl-spinner{ animation-duration:2s; } }
 `;
