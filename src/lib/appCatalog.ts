@@ -23,7 +23,7 @@ const fetchFull = unstable_cache(
     const builtAt = Date.now();
     return { builtAt, ...(await listTreeWithAccessToken(rootId, await getAppDriveToken())) };
   },
-  ["drive-catalog-v3"],
+  ["drive-catalog-v4"],
   { revalidate: FULL_REBUILD_SEC, tags: ["drive-catalog"] },
 );
 
