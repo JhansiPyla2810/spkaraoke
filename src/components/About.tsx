@@ -42,9 +42,7 @@ export default function About({ isApp = false }: { isApp?: boolean }) {
               <a
                 className="btn btn-ghost"
                 style={{ marginTop: 14, display: "inline-block" }}
-                href="https://github.com/JhansiPyla2810/spkaraoke-releases/releases/latest"
-                target="_blank"
-                rel="noopener noreferrer"
+                href="/download"
               >
                 Download for Windows
               </a>
