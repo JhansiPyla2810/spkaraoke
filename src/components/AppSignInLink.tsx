@@ -19,7 +19,7 @@ declare global {
     spkApp?: {
       login: () => Promise<{ ok: boolean; error?: string }>;
       logout: () => Promise<{ ok: boolean }>;
-      download?: (videoId: string) => Promise<{ ok: boolean; error?: string }>;
+      download?: (videoId: string, title?: string) => Promise<{ ok: boolean; error?: string }>;
       cancelDownload?: (videoId: string) => Promise<{ ok: boolean }>;
       getDownloadStates?: () => Promise<AppDownloadState[]>;
       onDownloadProgress?: (cb: (state: AppDownloadState) => void) => () => void;

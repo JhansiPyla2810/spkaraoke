@@ -57,7 +57,7 @@ function DownloadButton({ video, state }: { video: Video; state?: AppDownloadSta
       title={label}
       onClick={(e) => {
         e.stopPropagation();
-        window.spkApp?.download?.(video.id);
+        window.spkApp?.download?.(video.id, video.name);
       }}
     >
       {status === "complete" ? (
@@ -189,12 +189,28 @@ export default function AppVideoGallery({
     );
   }
 
+  // Opening a video adds a history entry so Back closes the player instead of
+  // leaving the library; closing with the X pops that entry again.
+  const openActive = (v: Video) => {
+    window.history.pushState({ ...(window.history.state || {}), player: 1 }, "", window.location.href);
+    setActiveVideo(v);
+  };
+  const closeActive = () => {
+    if (window.history.state?.player) window.history.back();
+    else setActiveVideo(null);
+  };
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => { if (!e.state?.player) setActiveVideo(null); };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
   return (
     <div>
       <LibraryBrowser
         videos={videos}
         folders={folders}
-        onOpen={setActiveVideo}
+        onOpen={openActive}
         recentKey="spk.recent"
         savedIds={canDownload ? savedIds : undefined}
         renderAction={canDownload ? (v) => <DownloadButton video={v} state={downloads[v.id]} /> : undefined}
@@ -208,7 +224,7 @@ export default function AppVideoGallery({
           title={activeVideo.name}
           subscriberLabel={subscriberLabel}
           expiresAt={expiresAt}
-          onClose={() => setActiveVideo(null)}
+          onClose={closeActive}
           onSessionInvalid={() => {
             setActiveVideo(null);
             // Ask the server why, so the right message shows.

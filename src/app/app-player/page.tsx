@@ -6,6 +6,7 @@ import { checkAppSession, getSessionSubscriberId } from "@/lib/appAuth";
 import AccessEndedNotice from "@/components/AccessEndedNotice";
 import type { EndedCode } from "@/lib/accessEnded";
 import AppVideoSection from "./AppVideoSection";
+import LibraryNavButton from "@/components/LibraryNavButton";
 import AppDownloadsLink from "@/components/AppDownloadsLink";
 import LibraryShell, { NavIcons } from "@/components/LibraryShell";
 
@@ -49,10 +50,10 @@ export default async function AppPlayerPage({
       <LibraryShell
         nav={
           <>
-            <span className="spk-navitem on" title="Library">
+            <LibraryNavButton className="spk-navitem on" title="Library">
               {NavIcons.library}
               <span className="spk-lbl">Library</span>
-            </span>
+            </LibraryNavButton>
             <AppDownloadsLink className="spk-navitem" title="Downloads">
               {NavIcons.downloads}
               <span className="spk-lbl">Downloads</span>
@@ -101,10 +102,10 @@ export default async function AppPlayerPage({
     <LibraryShell
       nav={
         <>
-          <span className="spk-navitem on" title="Library">
+          <LibraryNavButton className="spk-navitem on" title="Library">
             {NavIcons.library}
             <span className="spk-lbl">Library</span>
-          </span>
+          </LibraryNavButton>
           <AppDownloadsLink className="spk-navitem" title="Downloads">
             {NavIcons.downloads}
             <span className="spk-lbl">Downloads</span>
