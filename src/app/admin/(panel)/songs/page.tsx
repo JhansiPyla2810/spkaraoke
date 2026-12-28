@@ -6,11 +6,13 @@ import { events, googleAuth } from "@/lib/schema";
 import { catalogStats, listAppCatalog } from "@/lib/appCatalog";
 import SubmitButton from "@/app/components/SubmitButton";
 import LocalTime from "@/app/components/LocalTime";
-import { refreshSongs } from "./actions";
+import ConfirmSubmit from "../ConfirmSubmit";
+import { refreshSongs, switchLibraryFolder } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function SongsHealthPage() {
+export default async function SongsHealthPage({ searchParams }: { searchParams: Promise<{ switched?: string; switchError?: string }> }) {
+  const sp = await searchParams;
   if (!(await isAuthed())) redirect("/admin");
   const [ev] = await db.select().from(events).where(eq(events.name, "All Songs"));
   const [auth] = await db.select().from(googleAuth).limit(1);
@@ -49,6 +51,44 @@ export default async function SongsHealthPage() {
       </p>
       <form action={refreshSongs}>
         <SubmitButton className="btn btn-primary" pendingLabel="Refreshing (about 10 s)...">Refresh songs now</SubmitButton>
+      </form>
+
+      <h2 style={{ fontSize: "1.05rem", margin: "34px 0 8px" }}>Library folder</h2>
+      <p style={{ color: "var(--muted)", fontSize: ".85rem", marginBottom: 12 }}>
+        Everything the app and website show comes from one Drive folder
+        {ev ? <> (now: <code>{ev.driveFolderId}</code>)</> : null}. To use a different folder, paste its link or ID here.
+        The new folder stays protected like All Songs. Songs in a new folder are different Drive files, so offline
+        downloads of the old songs stop working and are downloaded again.
+      </p>
+      {sp.switched && (() => {
+        const [n, v, f] = sp.switched.split("|");
+        return (
+          <p style={{ padding: "12px 16px", borderRadius: 10, background: "#E6F4EA", color: "#1E6B35", marginBottom: 12, fontWeight: 600 }}>
+            Switched to "{n}": {Number(v).toLocaleString()} songs in {f} folders.
+          </p>
+        );
+      })()}
+      {sp.switchError && (
+        <p style={{ padding: "12px 16px", borderRadius: 10, background: "#FBE9EB", color: "#B02A37", marginBottom: 12, fontWeight: 600 }}>
+          Not switched: {sp.switchError}
+        </p>
+      )}
+      <form action={switchLibraryFolder} style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+        <input
+          name="folderId"
+          required
+          placeholder="Drive folder link or ID"
+          style={{ flex: "1 1 320px", padding: "10px 12px", borderRadius: 10, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--ink)", font: "inherit" }}
+        />
+        <ConfirmSubmit
+          className="btn btn-primary"
+          title="Switch the library folder?"
+          message="The app and website will start showing the songs in the new folder right away. Offline downloads of the old songs will stop working and need to be downloaded again."
+          confirmLabel="Switch library"
+          danger
+        >
+          Switch library folder
+        </ConfirmSubmit>
       </form>
     </div>
   );
