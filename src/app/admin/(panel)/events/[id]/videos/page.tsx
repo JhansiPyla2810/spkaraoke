@@ -23,7 +23,7 @@ export default async function EventVideosPage({ params }: { params: Promise<{ id
   const driveStatus = await getDriveConnectionStatus();
   const connected = driveStatus === "ok";
 
-  let files: { id: string; name: string; mimeType: string; size?: string }[] = [];
+  let files: { id: string; name: string; mimeType: string; size?: string; copyRequiresWriterPermission?: boolean }[] = [];
   let loadError = false;
   if (connected) {
     try {
@@ -33,6 +33,8 @@ export default async function EventVideosPage({ params }: { params: Promise<{ id
       loadError = true;
     }
   }
+
+  const unlocked = files.filter((f) => f.mimeType.startsWith("video/") && !f.copyRequiresWriterPermission).length;
 
   return (
     <div className="adm-page">
@@ -45,13 +47,13 @@ export default async function EventVideosPage({ params }: { params: Promise<{ id
         Manage videos — {event.name}
       </h1>
 
-      {!event.lockedDownAt && (
+      {(unlocked > 0 || !event.lockedDownAt) && (
         <div
           style={{
-            border: "1px solid #B02A37",
-            background: "color-mix(in srgb, #B02A37 8%, transparent)",
+            border: "1px solid var(--line, rgba(128,128,128,.35))",
+            background: "var(--surface)",
             borderRadius: 10,
-            padding: "12px 16px",
+            padding: "10px 16px",
             marginBottom: 20,
             display: "flex",
             justifyContent: "space-between",
@@ -60,17 +62,14 @@ export default async function EventVideosPage({ params }: { params: Promise<{ id
             gap: 10,
           }}
         >
-          <span style={{ color: "#B02A37", fontWeight: 700, fontSize: ".88rem" }}>
-            ⚠ Videos here aren&apos;t locked down — adding or changing files means download
-            protection needs to be re-applied before sharing any client link.
+          <span style={{ color: "var(--muted)", fontWeight: 600, fontSize: ".88rem" }}>
+            {unlocked > 0
+              ? `Lockdown pending for ${unlocked} song${unlocked === 1 ? "" : "s"}. Keep uploading, then lock down once before sharing a client link.`
+              : "Lock down once before sharing a client link."}
           </span>
           <form action={lockdownEvent}>
             <input type="hidden" name="eventId" value={event.id} />
-            <SubmitButton
-              className="btn btn-primary"
-              pendingLabel="Locking down..."
-              disabled={!connected}
-            >
+            <SubmitButton className="btn btn-primary" pendingLabel="Locking down..." disabled={!connected}>
               Lock down videos
             </SubmitButton>
           </form>

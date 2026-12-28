@@ -19,6 +19,7 @@ declare global {
     spkApp?: {
       login: () => Promise<{ ok: boolean; error?: string }>;
       logout: () => Promise<{ ok: boolean }>;
+      cancelLogin?: () => Promise<{ ok: boolean }>;
       download?: (videoId: string, title?: string) => Promise<{ ok: boolean; error?: string }>;
       cancelDownload?: (videoId: string) => Promise<{ ok: boolean }>;
       getDownloadStates?: () => Promise<AppDownloadState[]>;
@@ -88,12 +89,29 @@ export default function AppSignInLink({
     if (!window.spkApp) return;
     setState("opening");
     const result = await window.spkApp.login();
-    setState(result.ok ? "idle" : "error");
+    setState(result.ok || result.error === "cancelled" ? "idle" : "error");
+  }
+
+  if (state === "opening") {
+    return (
+      <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+        <span className={className} style={{ cursor: "default", opacity: 0.9 }}>
+          Finish signing in in your browser…
+        </span>
+        <button
+          type="button"
+          onClick={() => window.spkApp?.cancelLogin?.()}
+          style={{ background: "transparent", border: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit", opacity: 0.8 }}
+        >
+          Cancel
+        </button>
+      </span>
+    );
   }
 
   return (
-    <button type="button" className={className} onClick={handleClick} disabled={state === "opening"}>
-      {state === "opening" ? "Opening browser..." : state === "error" ? "Couldn't sign in - try again" : "Sign in"}
+    <button type="button" className={className} onClick={handleClick}>
+      {state === "error" ? "Couldn't sign in - try again" : "Sign in"}
     </button>
   );
 }

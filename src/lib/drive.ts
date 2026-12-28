@@ -176,7 +176,7 @@ export async function listChangedItems(accessToken: string, sinceIso: string): P
   return out;
 }
 
-export type DriveFileDetails = DriveVideoFile & { size?: string };
+export type DriveFileDetails = DriveVideoFile & { size?: string; copyRequiresWriterPermission?: boolean };
 
 // Lists every file (not just videos) in a folder, for the admin file-manager.
 export async function listFolderFiles(folderId: string, accessToken: string): Promise<DriveFileDetails[]> {
@@ -186,7 +186,7 @@ export async function listFolderFiles(folderId: string, accessToken: string): Pr
   do {
     const params = new URLSearchParams({
       q: `'${folderId}' in parents and trashed = false`,
-      fields: 'nextPageToken,files(id,name,mimeType,size)',
+      fields: 'nextPageToken,files(id,name,mimeType,size,copyRequiresWriterPermission)',
       orderBy: 'name_natural',
       pageSize: '1000',
       supportsAllDrives: 'true',
