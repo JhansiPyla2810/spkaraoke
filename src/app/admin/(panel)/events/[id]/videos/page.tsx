@@ -34,7 +34,7 @@ export default async function EventVideosPage({ params }: { params: Promise<{ id
     }
   }
 
-  const unlocked = files.filter((f) => f.mimeType.startsWith("video/") && !f.copyRequiresWriterPermission).length;
+  const unlocked = files.filter((f) => (f.mimeType.startsWith("video/") || f.mimeType.startsWith("audio/")) && !f.copyRequiresWriterPermission).length;
 
   return (
     <div className="adm-page">

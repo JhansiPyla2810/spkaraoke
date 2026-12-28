@@ -30,7 +30,7 @@ export async function listVideosWithAccessToken(
 
   do {
     const params = new URLSearchParams({
-      q: `'${folderId}' in parents and mimeType contains 'video/' and trashed = false`,
+      q: `'${folderId}' in parents and (mimeType contains 'video/' or mimeType contains 'audio/') and trashed = false`,
       fields: 'nextPageToken,files(id,name,mimeType,copyRequiresWriterPermission)',
       orderBy: 'name_natural',
       pageSize: '1000',
@@ -68,7 +68,7 @@ export async function listChangedVideos(
   let pageToken: string | undefined;
   do {
     const params = new URLSearchParams({
-      q: `'${folderId}' in parents and mimeType contains 'video/' and modifiedTime > '${sinceIso}'`,
+      q: `'${folderId}' in parents and (mimeType contains 'video/' or mimeType contains 'audio/') and modifiedTime > '${sinceIso}'`,
       fields: 'nextPageToken,files(id,name,mimeType,copyRequiresWriterPermission,trashed)',
       pageSize: '1000',
       supportsAllDrives: 'true',
@@ -109,7 +109,7 @@ export async function listTreeWithAccessToken(
     let pageToken: string | undefined;
     do {
       const params = new URLSearchParams({
-        q: `'${folderId}' in parents and trashed = false and (mimeType contains 'video/' or mimeType = '${FOLDER_MIME}')`,
+        q: `'${folderId}' in parents and trashed = false and (mimeType contains 'video/' or mimeType contains 'audio/' or mimeType = '${FOLDER_MIME}')`,
         fields: 'nextPageToken,files(id,name,mimeType,copyRequiresWriterPermission)',
         orderBy: 'name_natural',
         pageSize: '1000',
@@ -158,7 +158,7 @@ export async function listChangedItems(accessToken: string, sinceIso: string): P
   let pageToken: string | undefined;
   do {
     const params = new URLSearchParams({
-      q: `(mimeType contains 'video/' or mimeType = '${FOLDER_MIME}') and modifiedTime > '${sinceIso}'`,
+      q: `(mimeType contains 'video/' or mimeType contains 'audio/' or mimeType = '${FOLDER_MIME}') and modifiedTime > '${sinceIso}'`,
       fields: 'nextPageToken,files(id,name,mimeType,copyRequiresWriterPermission,trashed,parents)',
       pageSize: '1000',
       supportsAllDrives: 'true',

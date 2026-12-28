@@ -37,7 +37,7 @@ export async function getCatalogVideoMeta(fileId: string): Promise<VideoMeta | n
     parents?: string[];
     trashed?: boolean;
   };
-  if (m.trashed || !m.mimeType?.startsWith("video/") || !(await parentsInLibrary(folderId, m.parents))) return null;
+  if (m.trashed || !(m.mimeType?.startsWith("video/") || m.mimeType?.startsWith("audio/")) || !(await parentsInLibrary(folderId, m.parents))) return null;
   if (!m.size || !m.md5Checksum) return null;
   return { size: Number(m.size), md5: m.md5Checksum, mimeType: m.mimeType, name: m.name ?? "Untitled" };
 }
