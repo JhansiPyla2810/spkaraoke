@@ -677,7 +677,7 @@ export default function LibraryBrowser({
                     >
                       <span className="ficon">{Icon.note}</span>
                       <span className="fmeta">
-                        <b>Not in a folder</b>
+                        <b>All songs</b>
                         <small>{rootCount.toLocaleString()} {rootCount === 1 ? "song" : "songs"}</small>
                       </span>
                     </button>
@@ -706,7 +706,7 @@ export default function LibraryBrowser({
               </ul>
             </div>
           ))}
-          {folderLevels.length > 0 && filtered.length > 0 && <p className="spk-subhead">{path === null ? "Songs not in a folder" : `Songs in ${crumbs[crumbs.length - 1]?.name}`}</p>}
+          {folderLevels.length > 0 && filtered.length > 0 && <p className="spk-subhead">{path === null ? "All songs" : `Songs in ${crumbs[crumbs.length - 1]?.name}`}</p>}
         </>
       )}
 
