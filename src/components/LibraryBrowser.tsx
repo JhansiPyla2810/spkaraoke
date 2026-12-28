@@ -667,7 +667,7 @@ export default function LibraryBrowser({
             <div key={lv.parent ?? "root"}>
               {i > 0 && <p className="spk-subhead">Inside {crumbs[i - 1].name}</p>}
               <ul className="spk-folders">
-                {i === 0 && rootCount > 0 && (
+                {i === 0 && (rootCount > 0 || path !== null) && (
                   <li>
                     <button
                       type="button"
@@ -691,8 +691,7 @@ export default function LibraryBrowser({
                         type="button"
                         className="spk-folder"
                         aria-current={open ? "true" : undefined}
-                        title={open ? "Close this folder" : undefined}
-                        onClick={() => { setPath(open ? lv.parent : f.id); setLetter(null); resetView(); }}
+                        onClick={() => { if (open && path === f.id) return; setPath(f.id); setLetter(null); resetView(); }}
                       >
                         <span className="ficon">{Icon.folder}</span>
                         <span className="fmeta">
