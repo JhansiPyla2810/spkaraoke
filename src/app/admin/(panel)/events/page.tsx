@@ -5,7 +5,7 @@ import { isAuthed } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
 import { getDriveConnectionStatus } from "@/lib/googleAuth";
-import { createEvent, deleteEvent } from "./actions";
+import { createEvent, deleteEvent, protectEvent } from "./actions";
 import SubmitButton from "@/app/components/SubmitButton";
 
 export default async function EventsPage({
@@ -147,6 +147,16 @@ export default async function EventsPage({
                           🔒 Protected
                         </span>
                       ) : (
+                        <>
+                        <form action={protectEvent}>
+                          <input type="hidden" name="id" value={e.id} />
+                          <SubmitButton
+                            pendingLabel="Protecting..."
+                            style={{ background: "none", border: "none", color: "var(--accent-warm)", cursor: "pointer", fontWeight: 700 }}
+                          >
+                            🔒 Protect
+                          </SubmitButton>
+                        </form>
                         <form action={deleteEvent}>
                           <input type="hidden" name="id" value={e.id} />
                           <SubmitButton
@@ -156,6 +166,7 @@ export default async function EventsPage({
                             Delete
                           </SubmitButton>
                         </form>
+                        </>
                       )}
                     </div>
                   </td>

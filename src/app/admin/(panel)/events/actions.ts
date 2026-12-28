@@ -34,6 +34,16 @@ export async function createEvent(formData: FormData) {
   revalidatePath("/admin/events");
 }
 
+// Locks an event against deletion (the "Protected" badge). One-way on purpose:
+// protection is for events like the song library that must never be removed
+// by a stray click.
+export async function protectEvent(formData: FormData) {
+  const id = Number(formData.get("id"));
+  if (!id) return;
+  await db.update(events).set({ isProtected: true }).where(eq(events.id, id));
+  revalidatePath("/admin/events");
+}
+
 export async function deleteEvent(formData: FormData) {
   const id = Number(formData.get("id"));
   if (!id) return;
