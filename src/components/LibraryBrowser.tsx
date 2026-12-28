@@ -305,6 +305,7 @@ const GALLERY_CSS = `
 .spk-folders{ display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; margin:4px 0 22px; padding:0; list-style:none; }
 .spk-folder{ display:flex; align-items:center; gap:14px; width:100%; padding:16px 18px; border-radius:18px; border:1px solid var(--line); background:var(--surface); color:var(--ink);
   font-family:var(--spk-font); text-align:left; cursor:pointer; transition:transform .15s, border-color .15s, background .15s; }
+.spk-folder[aria-current="true"]{ border-color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, var(--surface)); box-shadow:0 0 0 2px var(--accent) inset; }
 .spk-folder:hover{ transform:translateY(-2px); border-color:var(--accent); background:var(--surface2); }
 .spk-folder .ficon{ flex:none; width:48px; height:48px; border-radius:14px; display:flex; align-items:center; justify-content:center; background:var(--brand-gradient); color:var(--accent-ink); }
 .spk-folder b{ display:block; font:700 1rem var(--spk-font); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -398,6 +399,15 @@ export default function LibraryBrowser({
     }
     return out;
   }, [path, folderById]);
+  // One row of folder cards per level of the open path: the top-level folders,
+  // then the open folder's sub-folders, and so on. The open one is highlighted.
+  const folderLevels = useMemo(() => {
+    const sortF = (a: Folder, b: Folder) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true });
+    const parents: (string | null)[] = [null, ...crumbs.map((c) => c.id)];
+    return parents
+      .map((parent) => ({ parent, items: (folders ?? []).filter((f) => f.parentId === parent).sort(sortF) }))
+      .filter((lv) => lv.items.length > 0);
+  }, [folders, crumbs]);
   const scopeSongs = useMemo(
     () => (inFolderMode ? songs.filter((s) => (s.folderId ?? null) === path) : songs),
     [songs, inFolderMode, path],
@@ -652,47 +662,34 @@ export default function LibraryBrowser({
 
       {inFolderMode && !letter && (
         <>
-          {path === null ? (
-            <div className="spk-crumbs" role="navigation" aria-label="Folder path">
-              <span className="cur">All folders</span>
+          {folderLevels.map((lv, i) => (
+            <div key={lv.parent ?? "root"}>
+              {i > 0 && <p className="spk-subhead">Inside {crumbs[i - 1].name}</p>}
+              <ul className="spk-folders">
+                {lv.items.map((f) => {
+                  const open = crumbs[i]?.id === f.id;
+                  return (
+                    <li key={f.id}>
+                      <button
+                        type="button"
+                        className="spk-folder"
+                        aria-current={open ? "true" : undefined}
+                        title={open ? "Close this folder" : undefined}
+                        onClick={() => { setPath(open ? lv.parent : f.id); setLetter(null); resetView(); }}
+                      >
+                        <span className="ficon">{Icon.folder}</span>
+                        <span className="fmeta">
+                          <b title={f.name}>{f.name}</b>
+                          <small>{(folderCounts.get(f.id) ?? 0).toLocaleString()} {(folderCounts.get(f.id) ?? 0) === 1 ? "song" : "songs"}</small>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-          ) : (
-            <div className="spk-chips" role="navigation" aria-label="Folders">
-              <button type="button" className="spk-chip" onClick={() => { setPath(null); resetView(); window.scrollTo({ top: 0 }); }}>
-                ‹ All folders
-              </button>
-              {(crumbs.length === 1
-                ? (folders ?? []).filter((f) => f.parentId === null).sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base", numeric: true }))
-                : crumbs
-              ).map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  className="spk-chip"
-                  aria-pressed={c.id === path}
-                  onClick={() => { setPath(c.id); resetView(); }}
-                >
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
-          {childFolders.length > 0 && (
-            <ul className="spk-folders">
-              {childFolders.map((f) => (
-                <li key={f.id}>
-                  <button type="button" className="spk-folder" onClick={() => { setPath(f.id); setLetter(null); resetView(); }}>
-                    <span className="ficon">{Icon.folder}</span>
-                    <span className="fmeta">
-                      <b title={f.name}>{f.name}</b>
-                      <small>{(folderCounts.get(f.id) ?? 0).toLocaleString()} {(folderCounts.get(f.id) ?? 0) === 1 ? "song" : "songs"}</small>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {childFolders.length > 0 && filtered.length > 0 && <p className="spk-subhead">Songs in this folder</p>}
+          ))}
+          {folderLevels.length > 0 && filtered.length > 0 && <p className="spk-subhead">{path === null ? "Songs here" : `Songs in ${crumbs[crumbs.length - 1]?.name}`}</p>}
         </>
       )}
 
