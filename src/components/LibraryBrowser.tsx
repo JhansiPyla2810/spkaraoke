@@ -376,6 +376,7 @@ export default function LibraryBrowser({
         .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base", numeric: true })),
     [folders, path],
   );
+  const rootCount = useMemo(() => songs.filter((s) => (s.folderId ?? null) === null).length, [songs]);
   // Songs under each folder, including every sub-folder below it.
   const folderCounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -666,6 +667,22 @@ export default function LibraryBrowser({
             <div key={lv.parent ?? "root"}>
               {i > 0 && <p className="spk-subhead">Inside {crumbs[i - 1].name}</p>}
               <ul className="spk-folders">
+                {i === 0 && rootCount > 0 && (
+                  <li>
+                    <button
+                      type="button"
+                      className="spk-folder"
+                      aria-current={path === null ? "true" : undefined}
+                      onClick={() => { setPath(null); setLetter(null); resetView(); }}
+                    >
+                      <span className="ficon">{Icon.note}</span>
+                      <span className="fmeta">
+                        <b>Not in a folder</b>
+                        <small>{rootCount.toLocaleString()} {rootCount === 1 ? "song" : "songs"}</small>
+                      </span>
+                    </button>
+                  </li>
+                )}
                 {lv.items.map((f) => {
                   const open = crumbs[i]?.id === f.id;
                   return (
@@ -689,7 +706,7 @@ export default function LibraryBrowser({
               </ul>
             </div>
           ))}
-          {folderLevels.length > 0 && filtered.length > 0 && <p className="spk-subhead">{path === null ? "Songs here" : `Songs in ${crumbs[crumbs.length - 1]?.name}`}</p>}
+          {folderLevels.length > 0 && filtered.length > 0 && <p className="spk-subhead">{path === null ? "Songs not in a folder" : `Songs in ${crumbs[crumbs.length - 1]?.name}`}</p>}
         </>
       )}
 
