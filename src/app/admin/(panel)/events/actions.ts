@@ -50,6 +50,9 @@ export async function deleteEvent(formData: FormData) {
 
   const [event] = await db.select().from(events).where(eq(events.id, id));
   if (!event || event.isProtected) return;
+  // Same folder as a protected event = the library itself: never deletable.
+  const sameFolder = await db.select().from(events).where(eq(events.driveFolderId, event.driveFolderId));
+  if (sameFolder.some((e) => e.isProtected)) return;
 
   const grants = await db.select().from(accessGrants).where(eq(accessGrants.eventId, id));
   for (const grant of grants) {

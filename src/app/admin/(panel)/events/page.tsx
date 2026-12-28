@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc } from "drizzle-orm";
+import { desc, inArray } from "drizzle-orm";
 import { isAuthed } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
@@ -15,7 +15,15 @@ export default async function EventsPage({
 }) {
   if (!(await isAuthed())) redirect("/admin");
 
-  const allEvents = await db.select().from(events).orderBy(desc(events.id));
+  let allEvents = await db.select().from(events).orderBy(desc(events.id));
+  // An event that points at the same Drive folder as a protected one (the song
+  // library) is the library too, so it gets the same protection automatically.
+  const libraryFolders = new Set(allEvents.filter((e) => e.isProtected).map((e) => e.driveFolderId));
+  const toProtect = allEvents.filter((e) => !e.isProtected && libraryFolders.has(e.driveFolderId));
+  if (toProtect.length) {
+    await db.update(events).set({ isProtected: true }).where(inArray(events.id, toProtect.map((e) => e.id)));
+    allEvents = allEvents.map((e) => (libraryFolders.has(e.driveFolderId) ? { ...e, isProtected: true } : e));
+  }
   const driveStatus = await getDriveConnectionStatus();
   const connected = driveStatus === "ok";
   const { google_connected, google_error, create_error } = await searchParams;
