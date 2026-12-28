@@ -178,6 +178,12 @@ export default function VideoManager({ eventId, files }: { eventId: number; file
   const [uploading, setUploading] = useState<{ id: string; file: File }[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const router = useRouter();
+  const [q, setQ] = useState("");
+  const [showAll, setShowAll] = useState(false);
+  const needle = q.trim().toLowerCase();
+  const matches = needle ? files.filter((f) => f.name.toLowerCase().includes(needle)) : files;
+  const LIMIT = 200;
+  const shown = showAll || needle ? matches : matches.slice(0, LIMIT);
 
   return (
     <div>
@@ -231,6 +237,20 @@ export default function VideoManager({ eventId, files }: { eventId: number; file
         </div>
       )}
 
+      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Search videos by name"
+          aria-label="Search videos by name"
+          style={{ flex: "1 1 260px", maxWidth: 420, padding: "9px 14px" }}
+        />
+        <span style={{ color: "var(--muted)", fontSize: ".82rem" }}>
+          {needle ? `${matches.length} of ${files.length}` : `${files.length}`} {files.length === 1 ? "file" : "files"}
+        </span>
+      </div>
+
       <div className="songtable-wrap">
         <table>
           <thead>
@@ -248,7 +268,25 @@ export default function VideoManager({ eventId, files }: { eventId: number; file
                 </td>
               </tr>
             ) : (
-              files.map((f) => <FileRow key={f.id} file={f} eventId={eventId} />)
+              shown.map((f) => <FileRow key={f.id} file={f} eventId={eventId} />)
+            )}
+            {files.length > 0 && matches.length === 0 && (
+              <tr>
+                <td colSpan={3}>
+                  <div className="emptystate">No videos match &quot;{q.trim()}&quot;.</div>
+                </td>
+              </tr>
+            )}
+            {!needle && !showAll && matches.length > LIMIT && (
+              <tr>
+                <td colSpan={3} style={{ textAlign: "center" }}>
+                  Showing {LIMIT} of {matches.length}.{" "}
+                  <button onClick={() => setShowAll(true)} style={{ background: "none", border: "none", color: "var(--accent)", cursor: "pointer", fontWeight: 700 }}>
+                    Show all
+                  </button>{" "}
+                  or search above.
+                </td>
+              </tr>
             )}
           </tbody>
         </table>
