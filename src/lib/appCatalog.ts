@@ -1,6 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { FOLDER_MIME, listChangedItems, listTreeWithAccessToken, type TreeFolder, type TreeVideo } from "@/lib/drive";
-import { getAppDriveToken } from "@/lib/appDriveToken";
+import { getAppDriveToken, forgetAppDriveToken } from "@/lib/appDriveToken";
 
 // Listing a whole library from Drive takes ~8-10 s, so it is not done per visit:
 //  1. The full tree (all videos + all sub-folders) lives in Next's shared data
@@ -116,7 +116,15 @@ async function refresh(rootId: string, force = false): Promise<Library> {
 export async function listAppLibrary(rootId: string): Promise<Library> {
   let pending = inFlight.get(rootId);
   if (!pending) {
-    pending = refresh(rootId).finally(() => inFlight.delete(rootId));
+    // If Drive rejects the reused token (expired or revoked early), drop it
+    // and try once more with a fresh one instead of failing for up to 50 min.
+    pending = refresh(rootId)
+      .catch((e) => {
+        if (!/\(401\)/.test(String(e?.message))) throw e;
+        forgetAppDriveToken();
+        return refresh(rootId);
+      })
+      .finally(() => inFlight.delete(rootId));
     inFlight.set(rootId, pending);
   }
   try {
