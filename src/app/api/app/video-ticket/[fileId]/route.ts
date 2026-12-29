@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
 import { getAppDriveToken } from "@/lib/appDriveToken";
+import { requireStreamProof } from "@/lib/streamProof";
 import { checkAppSession, getSessionSubscriberId } from "@/lib/appAuth";
 import { fileInCatalog } from "@/lib/appCatalogCheck";
 import { signVideoTicket } from "@/lib/videoTicket";
@@ -20,6 +21,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const session = await checkAppSession(token);
   if (!session.ok) return NextResponse.json({ error: session.reason }, { status: 401 });
+  const noProof = await requireStreamProof(request, token);
+  if (noProof) return noProof;
   const subscriberId = await getSessionSubscriberId(token);
   if (!subscriberId) return NextResponse.json({ error: "invalid_session" }, { status: 401 });
 

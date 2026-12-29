@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events } from "@/lib/schema";
 import { getAppDriveToken } from "@/lib/appDriveToken";
+import { requireStreamProof } from "@/lib/streamProof";
 import { checkAppSession } from "@/lib/appAuth";
 import { fileInCatalog } from "@/lib/appCatalogCheck";
 
@@ -21,6 +22,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const session = await checkAppSession(token);
   if (!session.ok) return NextResponse.json({ error: session.reason }, { status: 401 });
+  const noProof = await requireStreamProof(request, token);
+  if (noProof) return noProof;
 
   const [event] = await db.select().from(events).where(eq(events.name, ALL_SONGS_EVENT_NAME));
   if (!event) return NextResponse.json({ error: "catalog_not_found" }, { status: 404 });

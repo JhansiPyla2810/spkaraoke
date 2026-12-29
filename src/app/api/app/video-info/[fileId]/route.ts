@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAppDriveToken } from "@/lib/appDriveToken";
+import { requireStreamProof } from "@/lib/streamProof";
 import { checkAppSession } from "@/lib/appAuth";
 
 // The player streams video in ranges, and some formats (e.g. WebM) don't
@@ -14,6 +15,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!token) return NextResponse.json({ error: "missing_token" }, { status: 401 });
   const session = await checkAppSession(token);
   if (!session.ok) return NextResponse.json({ error: session.reason }, { status: 401 });
+  const noProof = await requireStreamProof(request, token);
+  if (noProof) return noProof;
 
   const hit = cache.get(fileId);
   if (hit && Date.now() - hit.at < TTL_MS) return NextResponse.json({ durationMs: hit.durationMs });

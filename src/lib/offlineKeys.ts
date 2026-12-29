@@ -20,6 +20,15 @@ export function downloadTokenSecret(): Buffer {
   return derive("spk-download-token-v1");
 }
 
+// Per-session secret that proves a stream request comes from the registered
+// device (see streamProof.ts). Derived, so nothing extra is stored.
+export function streamProofKey(sessionToken: string, deviceId: string): Buffer {
+  return crypto
+    .createHmac("sha256", derive("spk-stream-proof-v1"))
+    .update(`${sessionToken}|${deviceId}`)
+    .digest();
+}
+
 // Ed25519 license-signing key, derived deterministically so there's no
 // second secret to manage. The matching public key is embedded in the
 // desktop app (see licenseSigningPublicKeyBase64 / the app's license.js).
