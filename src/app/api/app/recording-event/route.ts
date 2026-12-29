@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkAppSession } from "@/lib/appAuth";
 import { db } from "@/lib/db";
-import { appSessions, recordingEvents } from "@/lib/schema";
+import { appSessions, recordingEvents, subscribers } from "@/lib/schema";
+import { sendAlertEmail } from "@/lib/alertEmail";
 import { ensureRecordingTable } from "@/lib/recordingTable";
-import { eq } from "drizzle-orm";
+import { and, eq, gt } from "drizzle-orm";
 
 // The desktop app reports when it notices a recorder running. Warn-only on
 // the user's side; this just keeps a record for the admin.
@@ -25,11 +26,39 @@ export async function POST(request: NextRequest) {
 
   await ensureRecordingTable();
   const [row] = await db.select().from(appSessions).where(eq(appSessions.sessionToken, token));
+  // Email the admins, but at most once per 10 minutes per customer so a
+  // repeat detection doesn't flood the inbox (every event is still saved).
+  const recent = await db
+    .select({ id: recordingEvents.id })
+    .from(recordingEvents)
+    .where(and(eq(recordingEvents.subscriberId, session.subscriberId), gt(recordingEvents.detectedAt, Date.now() - 10 * 60 * 1000)))
+    .limit(1);
+  const [subscriber] = await db.select().from(subscribers).where(eq(subscribers.id, session.subscriberId));
+
   await db.insert(recordingEvents).values({
     subscriberId: session.subscriberId,
     deviceId: row?.deviceId ?? "",
     detected,
     detectedAt: Date.now(),
   });
+  if (recent.length === 0) {
+    try {
+      await sendAlertEmail(
+        `Recording detected: ${subscriber?.name || subscriber?.email || `subscriber ${session.subscriberId}`}`,
+        [
+          "The Satya Pyla Karaoke app detected recording software on a customer's PC.",
+          "",
+          `Customer: ${subscriber?.name || "(no name)"} <${subscriber?.email ?? "unknown"}>`,
+          `Detected: ${detected}`,
+          `Device: ${row?.deviceId ?? "unknown"}`,
+          `Time: ${new Date().toUTCString()}`,
+          "",
+          "The customer saw a warning; playback was not blocked. Every detection is also listed in the admin panel.",
+        ].join("\n")
+      );
+    } catch (e) {
+      console.error("[recording-event] email failed:", e instanceof Error ? e.message : e);
+    }
+  }
   return NextResponse.json({ ok: true });
 }
