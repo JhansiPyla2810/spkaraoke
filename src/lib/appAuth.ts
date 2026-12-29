@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appSessions } from "@/lib/schema";
 import { getSubscriptionStatus, type SubscriptionStatus } from "@/lib/subscriptions";
@@ -58,13 +58,19 @@ export async function startAppSession(subscriberId: number, deviceId: string): P
   await db.delete(appSessions).where(eq(appSessions.subscriberId, subscriberId));
 
   const sessionToken = generateSessionToken();
-  await db.insert(appSessions).values({
-    subscriberId,
-    sessionToken,
-    deviceId,
-    lastSeenAt: Date.now(),
-    createdAt: Date.now(),
-  });
+  const [inserted] = await db
+    .insert(appSessions)
+    .values({
+      subscriberId,
+      sessionToken,
+      deviceId,
+      lastSeenAt: Date.now(),
+      createdAt: Date.now(),
+    })
+    .returning({ id: appSessions.id });
+  // Two sign-ins at the very same moment could both insert a row. Keep only
+  // the newest one so two devices can never hold a session in parallel.
+  await db.delete(appSessions).where(and(eq(appSessions.subscriberId, subscriberId), lt(appSessions.id, inserted.id)));
   // Tell the previously signed-in app (if any) it has been replaced.
   if (previous) await notifyAccessChanged(subscriberId, "signed_in_elsewhere");
   return sessionToken;
