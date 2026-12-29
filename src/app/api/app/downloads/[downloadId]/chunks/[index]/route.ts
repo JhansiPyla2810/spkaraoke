@@ -73,8 +73,11 @@ export async function GET(
         chunkCount: row.chunkCount,
         contentKey,
       });
+      // Second Cloudflare account (optional): the app tries these in order.
+      const bases = [workerUrl, process.env.VIDEO_WORKER_URL_2].filter((b): b is string => !!b);
+      const urls = bases.map((b) => `${b.replace(/\/$/, "")}/c?t=${encodeURIComponent(ticket)}`);
       return NextResponse.json(
-        { ok: true, url: `${workerUrl.replace(/\/$/, "")}/c?t=${encodeURIComponent(ticket)}` },
+        { ok: true, url: urls[0], urls },
         { headers: { "cache-control": "private, no-store" } }
       );
     }

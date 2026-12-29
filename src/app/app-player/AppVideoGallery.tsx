@@ -218,7 +218,7 @@ export default function AppVideoGallery({
 
       {activeVideo && (
         <AppVideoPlayer
-          getStreamUrl={() => resolveAppVideoUrl(backendUrl, activeVideo.id, sessionToken)}
+          getStreamUrl={(alt) => resolveAppVideoUrl(backendUrl, activeVideo.id, sessionToken, alt)}
           fallbackUrl={appVideoUrl(backendUrl, activeVideo.id, sessionToken)}
           infoUrl={appVideoInfoUrl(backendUrl, activeVideo.id, sessionToken)}
           title={activeVideo.name}

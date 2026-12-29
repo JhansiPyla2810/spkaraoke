@@ -16,11 +16,11 @@ export function appVideoUrl(backendUrl: string, videoId: string, sessionToken: s
 
 // The address to play a video from right now. Throws VideoSessionEnded if
 // the subscription is no longer valid.
-export async function resolveAppVideoUrl(backendUrl: string, videoId: string, sessionToken: string): Promise<string> {
+export async function resolveAppVideoUrl(backendUrl: string, videoId: string, sessionToken: string, alt = false): Promise<string> {
   const fallback = appVideoUrl(backendUrl, videoId, sessionToken);
   if (!USE_WORKER) return fallback;
   try {
-    const res = await fetch(`${backendUrl}/api/app/video-ticket/${videoId}`, {
+    const res = await fetch(`${backendUrl}/api/app/video-ticket/${videoId}${alt ? "?alt=1" : ""}`, {
       headers: { Authorization: `Bearer ${sessionToken}` },
       cache: "no-store",
     });

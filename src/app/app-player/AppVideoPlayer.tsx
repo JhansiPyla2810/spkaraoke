@@ -68,7 +68,7 @@ export default function AppVideoPlayer({
   onSessionInvalid,
 }: {
   // Resolves the address to play from (a fresh short-lived one each call).
-  getStreamUrl: () => Promise<string>;
+  getStreamUrl: (alt?: boolean) => Promise<string>;
   // This site's own route, used if the primary source keeps failing.
   fallbackUrl: string;
   infoUrl: string;
@@ -212,7 +212,7 @@ export default function AppVideoPlayer({
     if (src !== fallbackUrl && renewals.current < 1) {
       renewals.current++;
       try {
-        const next = await getStreamUrl();
+        const next = await getStreamUrl(true); // asks the second video server first, if there is one
         if (next !== src) return switchSource(next); // e.g. the ticket had expired
       } catch (e) {
         if (e instanceof VideoSessionEnded) return onSessionInvalid();

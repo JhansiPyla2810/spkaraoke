@@ -42,9 +42,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
+  // A player that hit an error asks for ?alt=1: hand it the second video
+  // server (another Cloudflare account) if one is configured.
+  const second = process.env.VIDEO_WORKER_URL_2;
+  const base = request.nextUrl.searchParams.get("alt") === "1" && second ? second : workerUrl;
   const { ticket, expiresAt } = signVideoTicket(fileId, subscriberId);
   return NextResponse.json({
-    url: `${workerUrl.replace(/\/$/, "")}/v/${encodeURIComponent(fileId)}?t=${encodeURIComponent(ticket)}`,
+    url: `${base.replace(/\/$/, "")}/v/${encodeURIComponent(fileId)}?t=${encodeURIComponent(ticket)}`,
     expiresAt,
   });
 }
