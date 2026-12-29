@@ -7,6 +7,7 @@ import { verifyDownloadToken } from "@/lib/downloadToken";
 import { fetchVideoRange, getCatalogVideoMeta } from "@/lib/driveSource";
 import { decryptContentKeyAtRest } from "@/lib/offlineKeys";
 import { encryptChunk } from "@/lib/chunkCrypto";
+import { signChunkTicket } from "@/lib/videoTicket";
 
 export const maxDuration = 60;
 
@@ -55,6 +56,29 @@ export async function GET(
 
     const start = chunkIndex * row.chunkSize;
     const end = Math.min(row.size, start + row.chunkSize) - 1;
+
+    // New apps ask for ?via=worker: all checks above still ran here, but the
+    // heavy part (reading Drive + encrypting) is done by the Cloudflare
+    // Worker, which keeps the bytes off Vercel. Anything else (old apps, no
+    // Worker configured) gets the chunk directly, exactly as before.
+    const workerUrl = process.env.VIDEO_WORKER_URL;
+    if (request.nextUrl.searchParams.get("via") === "worker" && workerUrl && process.env.WORKER_SECRET && process.env.WORKER_CHUNKS === "1") {
+      const contentKey = decryptContentKeyAtRest(row.encryptedContentKey, row.downloadId);
+      const { ticket } = signChunkTicket({
+        fileId: row.videoId,
+        start,
+        end,
+        downloadId,
+        chunkIndex,
+        chunkCount: row.chunkCount,
+        contentKey,
+      });
+      return NextResponse.json(
+        { ok: true, url: `${workerUrl.replace(/\/$/, "")}/c?t=${encodeURIComponent(ticket)}` },
+        { headers: { "cache-control": "private, no-store" } }
+      );
+    }
+
     const plaintext = await fetchVideoRange(row.videoId, start, end);
     const key = decryptContentKeyAtRest(row.encryptedContentKey, row.downloadId);
     const blob = encryptChunk(key, plaintext, { downloadId, chunkIndex, chunkCount: row.chunkCount });

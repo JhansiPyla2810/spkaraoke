@@ -37,3 +37,38 @@ export function verifyVideoTicket(ticket: string, fileId: string): TicketPayload
   if (data.f !== fileId || data.e * 1000 < Date.now()) return null;
   return data;
 }
+
+// ---- chunk tickets: the Worker encrypts one download chunk ----
+// Carries the download's content key SEALED (AES-256-GCM under a key derived
+// from WORKER_SECRET) so the app that holds the ticket can't read it; only
+// the Worker can open it. Short-lived and good for exactly one chunk.
+import { createCipheriv, hkdfSync, randomBytes } from "node:crypto";
+
+export const CHUNK_TICKET_TTL_SEC = 10 * 60;
+
+function sealKey(): Buffer {
+  return Buffer.from(hkdfSync("sha256", Buffer.from(secret(), "utf8"), Buffer.alloc(0), "spk-chunk-ticket-seal-v1", 32));
+}
+
+export function signChunkTicket(p: {
+  fileId: string; // Drive file
+  start: number;
+  end: number; // inclusive
+  downloadId: string;
+  chunkIndex: number;
+  chunkCount: number;
+  contentKey: Buffer;
+}): { ticket: string; expiresAt: number } {
+  const e = Math.floor(Date.now() / 1000) + CHUNK_TICKET_TTL_SEC;
+  const nonce = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", sealKey(), nonce);
+  c.setAAD(Buffer.from(`${p.downloadId}|${p.chunkIndex}`, "utf8"));
+  const sealed = Buffer.concat([nonce, c.update(p.contentKey), c.final(), c.getAuthTag()]);
+  const payload = b64url(
+    Buffer.from(
+      JSON.stringify({ t: "chunk", f: p.fileId, a: p.start, b: p.end, d: p.downloadId, i: p.chunkIndex, n: p.chunkCount, k: sealed.toString("base64"), e })
+    )
+  );
+  const sig = b64url(createHmac("sha256", secret()).update(payload).digest());
+  return { ticket: `${payload}.${sig}`, expiresAt: e * 1000 };
+}
