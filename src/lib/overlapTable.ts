@@ -17,7 +17,8 @@ export function ensureOverlapTable() {
           play_count INTEGER NOT NULL,
           first_play_at INTEGER NOT NULL,
           last_play_at INTEGER NOT NULL,
-          reported_at INTEGER NOT NULL
+          reported_at INTEGER NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'overlap'
         )
       `)
     )

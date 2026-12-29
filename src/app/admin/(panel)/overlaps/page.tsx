@@ -17,6 +17,7 @@ type Overlap = {
   first_play_at: number;
   last_play_at: number;
   reported_at: number;
+  kind: string;
 };
 
 export default async function OverlapsPage() {
@@ -41,7 +42,7 @@ export default async function OverlapsPage() {
       <div className="songtable-wrap">
         <table>
           <thead>
-            <tr><th>Reported</th><th>Subscriber</th><th>Offline device</th><th>Songs</th><th>Played between</th><th></th></tr>
+            <tr><th>Reported</th><th>Subscriber</th><th>Device</th><th>Songs</th><th>Played between</th><th></th></tr>
           </thead>
           <tbody>
             {rows.length === 0 ? (
@@ -55,10 +56,18 @@ export default async function OverlapsPage() {
                     <td style={{ fontSize: ".8rem", color: "var(--muted)" }}><LocalTime ms={o.reported_at} /></td>
                     <td style={{ fontSize: ".85rem" }}>{who}</td>
                     <td style={{ fontSize: ".75rem", color: "var(--muted)", fontFamily: "monospace" }}>{o.device_id.slice(0, 8)}…</td>
-                    <td style={{ fontSize: ".85rem", fontWeight: 700 }}>{o.play_count}</td>
-                    <td style={{ fontSize: ".78rem", color: "var(--muted)" }}>
-                      <LocalTime ms={o.first_play_at} /> – <LocalTime ms={o.last_play_at} />
-                    </td>
+                    {o.kind === "tamper" ? (
+                      <td colSpan={2} style={{ fontSize: ".85rem", fontWeight: 700, color: "#B02A37" }}>
+                        Play log deleted or edited on this device
+                      </td>
+                    ) : (
+                      <>
+                        <td style={{ fontSize: ".85rem", fontWeight: 700 }}>{o.play_count}</td>
+                        <td style={{ fontSize: ".78rem", color: "var(--muted)" }}>
+                          <LocalTime ms={o.first_play_at} /> – <LocalTime ms={o.last_play_at} />
+                        </td>
+                      </>
+                    )}
                     <td>
                       <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", flexWrap: "wrap" }}>
                         <form action={signOutSubscriber}>

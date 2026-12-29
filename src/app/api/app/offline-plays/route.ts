@@ -19,13 +19,60 @@ type Play = { downloadId: string; at: number; mac: string };
 
 const EMAIL_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 
+// The device's plays log was deleted or edited. Proven with a download key
+// like a play is. Always recorded and emailed (limited to one per 6 hours).
+async function handleTamper(t: Play) {
+  const row = (await db.select().from(offlineDownloads).where(eq(offlineDownloads.downloadId, String(t.downloadId))))[0];
+  const at = Number(t.at);
+  if (!row || !Number.isFinite(at) || Math.abs(Date.now() - at) > 10 * 60 * 1000) return NextResponse.json({ ok: true });
+  try {
+    const key = decryptContentKeyAtRest(row.encryptedContentKey, row.downloadId);
+    const expected = crypto.createHmac("sha256", key).update(`spk-tamper|${row.downloadId}|${at}`).digest("hex");
+    const given = String(t.mac || "");
+    if (given.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
+      return NextResponse.json({ ok: true });
+    }
+  } catch {
+    return NextResponse.json({ ok: true });
+  }
+  await ensureOverlapTable();
+  const recent = await db.run(
+    sql`SELECT id FROM offline_overlaps WHERE subscriber_id = ${row.subscriberId} AND kind = 'tamper' AND reported_at > ${Date.now() - EMAIL_COOLDOWN_MS} LIMIT 1`
+  );
+  if (recent.rows.length > 0) return NextResponse.json({ ok: true });
+  await db.run(
+    sql`INSERT INTO offline_overlaps (subscriber_id, device_id, other_device_id, play_count, first_play_at, last_play_at, reported_at, kind)
+        VALUES (${row.subscriberId}, ${row.deviceId}, '', 0, ${Date.now()}, ${Date.now()}, ${Date.now()}, 'tamper')`
+  );
+  const [sub] = await db.select().from(subscribers).where(eq(subscribers.id, row.subscriberId));
+  try {
+    await sendAlertEmail(
+      `Offline play log tampered: ${sub?.name || sub?.email || `subscriber ${row.subscriberId}`}`,
+      [
+        "A device's record of offline plays was deleted or edited. Playback was locked on that device until it reported this.",
+        "",
+        `Customer: ${sub?.name || "(no name)"} <${sub?.email ?? "unknown"}>`,
+        `Device: ${row.deviceId}`,
+        `Time: ${new Date().toUTCString()}`,
+        "",
+        "Someone may be hiding offline plays. Review: https://spkaraoke.vercel.app/admin/overlaps",
+      ].join("\n")
+    );
+  } catch (e) {
+    console.error("[offline-plays] tamper email failed:", e instanceof Error ? e.message : e);
+  }
+  return NextResponse.json({ ok: true });
+}
+
 export async function POST(request: NextRequest) {
   let plays: Play[];
+  let tamper: Play | undefined;
   try {
-    ({ plays } = await request.json());
+    ({ plays, tamper } = await request.json());
   } catch {
     return NextResponse.json({ ok: false }, { status: 400 });
   }
+  if (tamper) return handleTamper(tamper);
   if (!Array.isArray(plays) || plays.length === 0) return NextResponse.json({ ok: true });
   plays = plays.slice(0, 200);
 
