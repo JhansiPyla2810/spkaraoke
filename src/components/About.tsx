@@ -34,17 +34,16 @@ export default function About({ isApp = false }: { isApp?: boolean }) {
                 background: "var(--surface)",
               }}
             >
-              <h3 style={{ fontSize: "1.1rem" }}>Our app — all songs, one monthly subscription</h3>
+              <h3 style={{ fontSize: "1.1rem" }}>{t.appCardH}</h3>
               <p style={{ color: "var(--muted)", marginTop: 8, fontSize: ".95rem" }}>
-                Subscribe monthly to access our entire karaoke library through the Satya Pyla
-                Karaoke desktop app, and download songs to sing offline.
+                {t.appCardP}
               </p>
               <a
                 className="btn btn-ghost"
                 style={{ marginTop: 14, display: "inline-block" }}
                 href="/download"
               >
-                Download for Windows
+                {t.appCardBtn}
               </a>
             </div>
           )}
