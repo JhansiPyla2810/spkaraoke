@@ -7,6 +7,9 @@ import { requireStreamProof } from "@/lib/streamProof";
 import { checkAppSession, getSessionSubscriberId } from "@/lib/appAuth";
 import { fileInCatalog } from "@/lib/appCatalogCheck";
 import { signVideoTicket } from "@/lib/videoTicket";
+import { streamBindingEnabled } from "@/lib/streamProof";
+import { streamProofKey } from "@/lib/offlineKeys";
+import { appSessions } from "@/lib/schema";
 
 const ALL_SONGS_EVENT_NAME = "All Songs";
 
@@ -46,7 +49,13 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   // server (another Cloudflare account) if one is configured.
   const second = process.env.VIDEO_WORKER_URL_2;
   const base = request.nextUrl.searchParams.get("alt") === "1" && second ? second : workerUrl;
-  const { ticket, expiresAt } = signVideoTicket(fileId, subscriberId);
+  // With device binding on, the ticket also carries a sealed proof key.
+  let proofKey: Buffer | undefined;
+  if (streamBindingEnabled()) {
+    const [row] = await db.select().from(appSessions).where(eq(appSessions.sessionToken, token));
+    if (row) proofKey = streamProofKey(token, row.deviceId);
+  }
+  const { ticket, expiresAt } = signVideoTicket(fileId, subscriberId, undefined, proofKey);
   return NextResponse.json({
     url: `${base.replace(/\/$/, "")}/v/${encodeURIComponent(fileId)}?t=${encodeURIComponent(ticket)}`,
     expiresAt,

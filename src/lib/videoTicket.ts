@@ -7,7 +7,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 // (VIDEO_TICKET_TTL_SEC only exists so expiry can be tested quickly.)
 export const TICKET_TTL_SEC = Number(process.env.VIDEO_TICKET_TTL_SEC) || 30 * 60;
 
-type TicketPayload = { f: string; s: number; e: number }; // file, subscriber, expiry (unix sec)
+type TicketPayload = { f: string; s: number; e: number; pk?: string }; // file, subscriber, expiry (unix sec)
 
 function b64url(buf: Buffer): string {
   return buf.toString("base64url");
@@ -19,9 +19,24 @@ function secret(): string {
   return s;
 }
 
-export function signVideoTicket(fileId: string, subscriberId: number, ttlSec = TICKET_TTL_SEC): { ticket: string; expiresAt: number } {
+// proofKey (optional, only when device binding is on): sealed into the ticket
+// so the Worker - and only the Worker - can require the player to prove it
+// holds the same key. A ticket URL copied to another PC then does nothing.
+export function signVideoTicket(
+  fileId: string,
+  subscriberId: number,
+  ttlSec = TICKET_TTL_SEC,
+  proofKey?: Buffer
+): { ticket: string; expiresAt: number } {
   const e = Math.floor(Date.now() / 1000) + ttlSec;
-  const payload = b64url(Buffer.from(JSON.stringify({ f: fileId, s: subscriberId, e } satisfies TicketPayload)));
+  const body: TicketPayload = { f: fileId, s: subscriberId, e };
+  if (proofKey) {
+    const nonce = randomBytes(12);
+    const c = createCipheriv("aes-256-gcm", sealKey(), nonce);
+    c.setAAD(Buffer.from(`proof|${fileId}`, "utf8"));
+    body.pk = Buffer.concat([nonce, c.update(proofKey), c.final(), c.getAuthTag()]).toString("base64");
+  }
+  const payload = b64url(Buffer.from(JSON.stringify(body)));
   const sig = b64url(createHmac("sha256", secret()).update(payload).digest());
   return { ticket: `${payload}.${sig}`, expiresAt: e * 1000 };
 }
