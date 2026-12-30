@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import AppShellToggle from "./AppShellToggle";
+import AppVersionLabel from "./AppVersionLabel";
 
 // The sidebar + page layout shared by the subscriber app and the event-link
 // page. Each caller supplies its own nav items and account/guest card.
@@ -40,6 +41,7 @@ export default function LibraryShell({ nav, card, children }: { nav: ReactNode; 
         </div>
         <nav className="spk-nav">{nav}</nav>
         {card}
+        <AppVersionLabel />
       </aside>
       <main className="spk-main">{children}</main>
     </div>
