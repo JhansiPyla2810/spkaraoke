@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { appSessions, devices } from "@/lib/schema";
 import { notifyAccessChanged } from "@/lib/realtime";
 import { isAuthed } from "@/lib/auth";
+import { logSessionEnd } from "@/lib/sessionLog";
 
 export async function deactivateDevice(formData: FormData) {
   if (!(await isAuthed())) return;
@@ -14,6 +15,7 @@ export async function deactivateDevice(formData: FormData) {
   if (!dev) return;
   await db.update(devices).set({ status: "deactivated" }).where(eq(devices.id, id));
   await db.delete(appSessions).where(eq(appSessions.deviceId, dev.deviceId));
+  await logSessionEnd({ deviceId: dev.deviceId });
   await notifyAccessChanged(dev.subscriberId, "device_deactivated");
   revalidatePath("/admin/devices");
 }
@@ -34,6 +36,7 @@ export async function signOutSubscriber(formData: FormData) {
   const subscriberId = Number(formData.get("subscriberId"));
   if (!subscriberId) return;
   await db.delete(appSessions).where(eq(appSessions.subscriberId, subscriberId));
+  await logSessionEnd({ subscriberId });
   await notifyAccessChanged(subscriberId, "signed_in_elsewhere");
   revalidatePath("/admin/devices");
 }

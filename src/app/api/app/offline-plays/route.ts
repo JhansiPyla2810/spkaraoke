@@ -6,6 +6,7 @@ import { appSessions, offlineDownloads, subscribers } from "@/lib/schema";
 import { decryptContentKeyAtRest } from "@/lib/offlineKeys";
 import { ensureOverlapTable } from "@/lib/overlapTable";
 import { sendAlertEmail } from "@/lib/alertEmail";
+import { otherHolderAt } from "@/lib/sessionLog";
 
 // A device reports the songs it played from offline downloads. Each play is
 // proven with an HMAC made with that download's content key (only the device
@@ -104,10 +105,22 @@ export async function POST(request: NextRequest) {
 
   for (const g of groups.values()) {
     const [session] = await db.select().from(appSessions).where(eq(appSessions.subscriberId, g.subscriberId));
-    // Overlap only if another device currently holds the session and the
-    // play came after it took over.
-    if (!session || session.deviceId === g.deviceId) continue;
-    const late = g.times.filter((t) => t > session.createdAt);
+    // A play is an overlap if ANOTHER device held the session when it
+    // happened. History first (still works if this device has signed in
+    // again since); the current session is the fallback for sessions that
+    // began before the history existed.
+    const late: number[] = [];
+    let otherDevice = "";
+    for (const t of g.times) {
+      const holder = await otherHolderAt(g.subscriberId, g.deviceId, t);
+      if (holder) {
+        late.push(t);
+        otherDevice = holder;
+      } else if (session && session.deviceId !== g.deviceId && t > session.createdAt) {
+        late.push(t);
+        otherDevice = session.deviceId;
+      }
+    }
     if (late.length === 0) continue;
 
     await ensureOverlapTable();
@@ -121,7 +134,7 @@ export async function POST(request: NextRequest) {
     );
     await db.run(
       sql`INSERT INTO offline_overlaps (subscriber_id, device_id, other_device_id, play_count, first_play_at, last_play_at, reported_at)
-          VALUES (${g.subscriberId}, ${g.deviceId}, ${session.deviceId}, ${late.length}, ${Math.min(...late)}, ${Math.max(...late)}, ${Date.now()})`
+          VALUES (${g.subscriberId}, ${g.deviceId}, ${otherDevice}, ${late.length}, ${Math.min(...late)}, ${Math.max(...late)}, ${Date.now()})`
     );
 
     if (recent.rows.length === 0) {
@@ -134,7 +147,7 @@ export async function POST(request: NextRequest) {
             "",
             `Customer: ${sub?.name || "(no name)"} <${sub?.email ?? "unknown"}>`,
             `Offline device: ${g.deviceId}`,
-            `Active device: ${session.deviceId}`,
+            `Other device: ${otherDevice}`,
             `Songs played offline after the other device signed in: ${late.length}`,
             `First: ${new Date(Math.min(...late)).toUTCString()}`,
             `Last: ${new Date(Math.max(...late)).toUTCString()}`,

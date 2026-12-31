@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { subscribers, subscriptions, appSessions } from "@/lib/schema";
 import { PLAN_DURATION_DAYS, type SubscriptionPlan } from "@/lib/subscriptions";
 import { notifyAccessChanged } from "@/lib/realtime";
+import { logSessionEnd } from "@/lib/sessionLog";
 
 export async function createSubscriber(formData: FormData) {
   const email = String(formData.get("email") ?? "").trim().toLowerCase();
@@ -29,6 +30,7 @@ export async function deleteSubscriber(formData: FormData) {
     await db.delete(subscriptions).where(eq(subscriptions.id, s.id));
   }
   await db.delete(appSessions).where(eq(appSessions.subscriberId, id));
+  await logSessionEnd({ subscriberId: id });
   await db.delete(subscribers).where(eq(subscribers.id, id));
   revalidatePath("/admin/subscriptions");
 }
