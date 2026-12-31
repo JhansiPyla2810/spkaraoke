@@ -57,6 +57,23 @@ function IconClose({ size = 18 }: { size?: number }) {
 // subscription-token streaming instead of a one-off grant token - kept as
 // its own file rather than editing the original so the existing event-link
 // flow is never touched by anything this app needs.
+// Diagnostics for the admin page (desktop app only; no-op in a browser).
+// Only the server's host name is reported, never the address itself (it has a ticket in it).
+function viaOf(url: string | null): string {
+  if (!url) return "none";
+  try {
+    const u = new URL(url, "http://x");
+    return u.hostname.endsWith(".workers.dev") ? u.hostname.replace(".workers.dev", "") : "site";
+  } catch {
+    return "unknown";
+  }
+}
+function report(kind: string, ok: boolean, detail: Record<string, unknown>) {
+  try {
+    window.spkApp?.logIssue?.(kind, ok, detail);
+  } catch {}
+}
+
 export default function AppVideoPlayer({
   getStreamUrl,
   fallbackUrl,
@@ -93,6 +110,8 @@ export default function AppVideoPlayer({
   const [hoverRatio, setHoverRatio] = useState<number | null>(null);
   const [now, setNow] = useState(() => new Date());
   const [ready, setReady] = useState(false);
+  const loadStart = useRef(0);
+  const startReported = useRef(false);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [src, setSrc] = useState<string | null>(null);
@@ -181,6 +200,8 @@ export default function AppVideoPlayer({
     setSrc(null);
     renewals.current = 0;
     resumeAt.current = null;
+    loadStart.current = Date.now();
+    startReported.current = false;
     getStreamUrl()
       .then((url) => {
         if (!cancelled) setSrc(url);
@@ -188,7 +209,10 @@ export default function AppVideoPlayer({
       .catch((e) => {
         if (cancelled) return;
         if (e instanceof VideoSessionEnded) onSessionInvalid();
-        else setLoadError(true);
+        else {
+          report("play_error", false, { stage: "get_link", msg: e instanceof Error ? e.message.slice(0, 120) : "unknown" });
+          setLoadError(true);
+        }
       });
     return () => {
       cancelled = true;
@@ -209,6 +233,7 @@ export default function AppVideoPlayer({
   // <video> can't tell us *why* a request failed, so we work it out.
   async function handleVideoError() {
     if (!src) return;
+    report("play_error", false, { stage: src === fallbackUrl ? "site_route" : "primary", via: viaOf(src), renewals: renewals.current, at: Math.round(videoRef.current?.currentTime ?? 0) });
     if (src !== fallbackUrl && renewals.current < 1) {
       renewals.current++;
       try {
@@ -226,6 +251,7 @@ export default function AppVideoPlayer({
     } catch {
       // offline or server unreachable - fall through to the retry screen
     }
+    report("play_error", false, { stage: "gave_up", via: viaOf(src) });
     setLoadError(true);
   }
 
@@ -337,7 +363,13 @@ export default function AppVideoPlayer({
           ref={videoRef}
           src={src ?? undefined}
           preload="auto"
-          onCanPlay={() => setReady(true)}
+          onCanPlay={() => {
+            setReady(true);
+            if (!startReported.current) {
+              startReported.current = true;
+              report("stream_start", true, { ms: Date.now() - loadStart.current, via: viaOf(src) });
+            }
+          }}
           onError={handleVideoError}
           playsInline
           className="pl-video"

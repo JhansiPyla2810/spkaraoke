@@ -15,6 +15,7 @@ const ITEMS = [
   { href: "/admin/devices", label: "Devices", icon: I("M4 5h16v11H4zM8 20h8M12 16v4") },
   { href: "/admin/overlaps", label: "Shared use", icon: I("M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM20 8v6M23 11h-6") },
   { href: "/admin/recordings", label: "Recordings", icon: I("M12 12m-3 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z") },
+  { href: "/admin/diagnostics", label: "App diagnostics", icon: I("M22 12h-4l-3 9L9 3l-3 9H2") },
   { href: "/admin/songs", label: "Songs health", icon: I("M9 18V6l11-2v12M6.5 20a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM17.5 18a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z") },
 ];
 

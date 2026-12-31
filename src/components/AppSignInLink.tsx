@@ -25,6 +25,7 @@ declare global {
       getDownloadStates?: () => Promise<AppDownloadState[]>;
       onDownloadProgress?: (cb: (state: AppDownloadState) => void) => () => void;
       openDownloads?: () => void;
+      logIssue?: (kind: string, ok: boolean, detail: Record<string, unknown>) => void;
       getVersion?: () => Promise<{ version: string | null }>;
       // Newer app builds push "your access changed" here; older ones lack it.
       onAccessChanged?: (cb: () => void) => () => void;
